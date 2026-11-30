@@ -203,7 +203,7 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
   log(auth.mode === 'anonymous' ? '满返 feed＋比例返专用接口；匿名查询（不代表已登录），本轮最多各查询 '+pages+' 页。' : '满返 feed＋比例返专用接口；仅使用本地提供的本人标识，完整登录态仍未验证。');
   const full = [], ratio = [], errors = [], coverage = [];
   const pagination = Object.fromEntries(['full','ratio'].map(kind=>[kind,{ plannedPages: pages, requests: 0, uniquePages: 0, duplicatePages: 0,
-    rawItems: 0, classifiedItems: 0, eligibleActivities: 0, filteredActivities: 0, schemaRejectedItems: 0, excludedProductItems: 0, stores: 0,
+    rawItems: 0, classifiedItems: 0, eligibleActivities: 0, filteredActivities: 0, schemaRejectedItems: 0, excludedProductItems: 0, retries: 0, stores: 0,
     retainedSoldOut:0, retainedUnknownInventory:0, pages: [], stopReason: 'not_requested', partial:true,
     ordering:'upstream_unverified', platformFilter:kind==='full'?'store_platforms:[1] + local store_platform:1':'meituan_endpoint', categoryFilter:kind==='full'?'rebate_type:1':'meituan_ratio_endpoint' }]));
   coverage.push('小蚕满返使用 feed、rebate_type:1、store_platforms:[1] 并本地校验美团；比例返使用已实测返回列表的美团专用接口。sort:1 的距离语义及平台筛选效果未核实，未做本地重排冒充距离优先。');
@@ -227,8 +227,22 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
           pv_id: pagePvId, scene: 1, app_id: 20,
         };
         const pageStarted=Date.now();
-        stats.requests++;
-        const json = await call('SilkwormFusion', method, body, kind === 'full' ? Number(addr.adcode) : null, auth, listKey, sessionId);
+        let retryCount = 0;
+        let json;
+        while (true) {
+          stats.requests++;
+          try {
+            json = await call('SilkwormFusion', method, body, kind === 'full' ? Number(addr.adcode) : null, auth, listKey, sessionId);
+            break;
+          } catch (e) {
+            const retryableInternalError = kind === 'ratio' && e.code === 'UPSTREAM_BUSINESS'
+              && e.upstreamCode === 1 && e.upstreamMessage === '内部错误' && retryCount === 0;
+            if (!retryableInternalError) throw e;
+            retryCount++;
+            coverage.push('ratio 第 ' + (page + 1) + ' 次请求返回内部错误，等待后重试同一游标');
+            await pause(1200);
+          }
+        }
         const items = json[listKey];
         const pageKey = JSON.stringify(items);
         const duplicateContent = seenPages.has(pageKey);
@@ -255,8 +269,9 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
           eligibleActivities: rows.length, filteredActivities: activityCount - rows.length, schemaRejectedItems, excludedProductItems: 0,
           newStores: stats.stores - previousStores, totalStores: stats.stores, duplicateContent,
           cursorPresent: next !== null, cursorChanged: next !== null && next !== pagePvId,
-          retainedSoldOut:rows.filter(r=>r.inventoryState==='sold_out').length, retainedUnknownInventory:rows.filter(r=>r.inventoryState==='unknown').length };
+          retainedSoldOut:rows.filter(r=>r.inventoryState==='sold_out').length, retainedUnknownInventory:rows.filter(r=>r.inventoryState==='unknown').length, retries:retryCount };
         stats.pages.push(pageStats);
+        stats.retries += retryCount;
         for (const key of ['rawItems', 'classifiedItems', 'eligibleActivities', 'filteredActivities', 'schemaRejectedItems', 'excludedProductItems', 'retainedSoldOut', 'retainedUnknownInventory']) stats[key] += pageStats[key];
         coverage.push(`${kind} 第${page + 1}次：原始 ${items.length} 条，识别 ${converted.length} 条本类记录，有效活动 ${rows.length} 条，过滤 ${pageStats.filteredActivities} 条；新增 ${pageStats.newStores} 家，累计 ${stats.stores} 家${duplicateContent ? '；内容重复，已去重' : ''}`);
         // 内容去重与翻页状态独立；相同列表也可能携带有效的新游标。

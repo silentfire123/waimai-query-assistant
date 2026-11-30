@@ -1,6 +1,6 @@
 const pickNumbers=(obj,keys)=>Object.fromEntries(keys.filter(k=>Number.isFinite(obj?.[k])).map(k=>[k,obj[k]]));
-const statsKeys=['plannedPages','requests','uniquePages','duplicatePages','rawItems','classifiedItems','eligibleActivities','filteredActivities','schemaRejectedItems','excludedProductItems','excludedOtherPlatform','excludedSoldOut','excludedUnknownType','retainedSoldOut','retainedUnknownInventory','fullStores','ratioStores','stores'];
-const pageKeys=['request','rawItems','classifiedItems','eligibleActivities','filteredActivities','schemaRejectedItems','excludedProductItems','excludedOtherPlatform','excludedSoldOut','excludedUnknownType','retainedSoldOut','retainedUnknownInventory','newStores','newActivities','totalStores','durationMs'];
+const statsKeys=['plannedPages','requests','retries','uniquePages','duplicatePages','rawItems','classifiedItems','eligibleActivities','filteredActivities','schemaRejectedItems','excludedProductItems','excludedOtherPlatform','excludedSoldOut','excludedUnknownType','retainedSoldOut','retainedUnknownInventory','fullStores','ratioStores','stores'];
+const pageKeys=['request','rawItems','classifiedItems','eligibleActivities','filteredActivities','schemaRejectedItems','excludedProductItems','excludedOtherPlatform','excludedSoldOut','excludedUnknownType','retainedSoldOut','retainedUnknownInventory','newStores','newActivities','totalStores','durationMs','retries'];
 const knownSources=new Set(['full','ratio','query']);
 const stops=new Set(['upstream_end','page_limit','empty_page','short_page','missing_cursor','no_progress','waf','error','auth_required','not_requested']);
 export function diagnosticSummary(input) {

@@ -141,6 +141,25 @@ test('上游业务错误保留业务码和脱敏说明，不能冒充空名单',
  assert.equal(ratioCalls,1);assert.equal(error.code,'UPSTREAM_BUSINESS');assert.equal(error.upstreamCode,1);assert.match(error.upstreamMessage,/请求过于频繁/);assert.ok(!error.upstreamMessage.includes('SECRET_TOKEN'));assert.equal(result.pagination.ratio.stopReason,'error');
 });
 
+test('比例返分页内部错误会重试同一游标并继续采集', async t => {
+  const original=globalThis.fetch;let ratioCalls=0;
+  globalThis.fetch=async(_url,opts)=>{
+    if(opts.headers.methodname==='FusionService.GetFeedPromotions')return Response.json({status:{code:0},feed_items:[]});
+    ratioCalls++;
+    if(ratioCalls===2)return Response.json({status:{code:1,msg:'内部错误'}});
+    return Response.json({status:{code:0},list:[{...ratio[0],wm_poi_id:'mt-'+ratioCalls}],pv_id:'pv-'+ratioCalls});
+  };
+  t.after(()=>{globalThis.fetch=original;});
+  const result=await queryLive(2,{location,log:()=>{},pause:async()=>{}});
+  assert.equal(ratioCalls,3);
+  assert.equal(result.errors.length,0);
+  assert.equal(result.pagination.ratio.requests,3);
+  assert.equal(result.pagination.ratio.retries,1);
+  assert.equal(result.pagination.ratio.pages[1].retries,1);
+  assert.equal(result.pagination.ratio.stores,2);
+  assert.equal(result.pagination.ratio.stopReason,'page_limit');
+});
+
 const feedStore = key => ({source:1,store_platform:1,store:{id:key,name:'测试店'+key},promotion_id:key,order_money:3000,user_rebate:1000,left_number:2});
 test('有效分页：同一轮保持会话才能取得满返后续门店，每轮独立会话', async t => {
   const original=globalThis.fetch;const sessions=new Map();const firstSessions=[];
