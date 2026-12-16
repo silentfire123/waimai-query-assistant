@@ -5,7 +5,7 @@ import { md5, randomUUID, getConfig, readLegacyLocation, readResourceJson, fetch
 const VERSION = '3.21.7.82';
 const FEED_METHOD = 'FusionService.GetFeedPromotions';
 const RATIO_METHOD = 'FusionService.GetMeiTuanPromotions';
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 30;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\s·・、，,。._/\\|—-]+/g, '');
 const number = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
@@ -173,7 +173,7 @@ async function call(service, method, body, city, auth, listKey = 'feed_items', s
   });
   const text = await response.text();
   if (!response.ok) {
-    const wafBlocked = response.status === 403 && /WAF|腾讯云WAF/.test(text);
+    const wafBlocked = response.status === 403 && /WAF|腾讯云WAF|Web应用防护服务/.test(text);
     const error = new Error(`HTTP ${response.status}${wafBlocked ? '：被上游 WAF 拦截；未获取到活动数据，已停止本轮网关请求' : '：上游请求失败'}`);
     error.code = wafBlocked ? 'UPSTREAM_WAF' : 'UPSTREAM_HTTP';
     error.httpStatus = response.status;
@@ -283,7 +283,7 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
         }
         if (kind === 'full' && items.length < PAGE_SIZE) {
           stats.stopReason = 'short_page';
-          coverage.push('full：本页不足 20 条，停止翻页；不保证全量'); stopped = true; break;
+          coverage.push(`full：本页不足 ${PAGE_SIZE} 条，停止翻页；不保证全量`); stopped = true; break;
         }
         if (kind === 'ratio' && !next) {
           stats.stopReason = 'missing_cursor';

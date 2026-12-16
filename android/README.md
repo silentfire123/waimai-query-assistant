@@ -1,6 +1,6 @@
 # 安卓独立版（自用测试版）
 
-当前源码版本：**1.0.7**（versionCode=10），是首个带启动更新器的候选版本；已发布的 1.0.6 APK 没有更新器，必须先手动覆盖安装 1.0.7。发布 1.0.7 时需同时上传 APK、`SHA256SUMS.txt` 和 `update.json`。使用原签名覆盖安装，不要先卸载或清除数据。下方旧版本记录仅作历史。
+当前已发布 **[1.0.8 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.8)**（`versionCode=11`）。新增最近地址快捷缓存（上限 8 条，支持单条删除）、系统剪贴板一键复制店名、本地「仅看有余量」筛选、回到顶部按钮，并将满返每页数量提升至 30。已安装 1.0.7 可通过启动更新升级，1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
 
 目标：手机直接向小蚕查询；不需要电脑常驻或部署云服务器。**独立运行不是离线查询**，真实活动与地址搜索仍需联网。
 
@@ -8,7 +8,7 @@
 
 ## 安装与首次使用
 
-发布附件为 `waimai-assistant-1.0.6.apk` 与 `SHA256SUMS.txt`。本地备份在 `output/android/1.0.6/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。
+发布附件包括 `waimai-assistant-1.0.8.apk`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.0.8/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
 
 1. 将 APK 传到本人安卓手机，在文件管理器中打开；按系统提示仅为这次安装允许可信来源。不要关闭系统安全扫描。
 2. 要求 Android 8.0 / API 26 或更新版本，以及 Android System WebView / Chrome 105 或更新版本。APK 没有 CPU 架构限制，无原生 `.so`。

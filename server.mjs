@@ -8,7 +8,7 @@ import { buildReport, demoReport, searchLocations } from './poc.mjs';
 
 import { collectAll } from './collector.mjs';
 import { projectXiaochanSnapshot } from './core.mjs';
-import { reverseLocation } from './location.mjs';
+import { reverseLocation, normalizeRecentLocations, upsertRecentLocations } from './location.mjs';
 import { diagnosticSummary, saveDiagnostic } from './diagnostics.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -38,7 +38,8 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
   if(publicOrigin){const u=new URL(publicOrigin);if(u.protocol!=='https:'||u.origin!==publicOrigin||!accessPassword||accessPassword.length<16)throw Error('公网模式必须配置 HTTPS PUBLIC_ORIGIN 和至少 16 字符 ACCESS_PASSWORD');cloudOrigin=u.origin;}
   const configFile = path.join(dataDir, 'settings.json');
   const stateFile = path.join(dataDir, 'latest.json');
-  let settings = await readJson(configFile, { location: null });
+  const rawSettings = await readJson(configFile, { location: null });
+  let settings = { location: rawSettings?.location ?? null, recentLocations: normalizeRecentLocations(rawSettings?.recentLocations, rawSettings?.location ?? null) };
   let snapshot = await readJson(stateFile, { report: null, attempt: null });
   // 仅展示旧 PoC 缓存，不把未知位置当成当前地址的结果。
   if (!snapshot.report && dataDir === path.join(root, 'data')) {
@@ -52,7 +53,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
   const token = crypto.randomBytes(24).toString('hex');
   let busy = false, settingsBusy = false, progress = '', nextAllowedAt = 0;
   const keyOf = loc => loc ? crypto.createHash('sha256').update(JSON.stringify([loc.lat, loc.lng, loc.adcode])).digest('hex') : null;
-  const state = () => ({ codeVersion, location: settings.location, locationKey: keyOf(settings.location), ...projectXiaochanSnapshot(snapshot), busy, progress, nextAllowedAt, csrfToken: token, resultMatchesLocation: !!settings.location && snapshot.report?.context?.locationKey === keyOf(settings.location) });
+  const state = () => ({ codeVersion, location: settings.location, locationKey: keyOf(settings.location), recentLocations: settings.recentLocations.map(item => ({ ...item, locationKey: keyOf(item) })), ...projectXiaochanSnapshot(snapshot), busy, progress, nextAllowedAt, csrfToken: token, resultMatchesLocation: !!settings.location && snapshot.report?.context?.locationKey === keyOf(settings.location) });
   async function body(req) {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw fail(415, '请求需使用 JSON');
     let raw = '';
@@ -92,8 +93,17 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
         if (url.pathname === '/api/location') {
           if (busy || settingsBusy) throw fail(409, '正在查询或保存位置，请稍后再修改');
           const location = validateLocation(input);
+          const recentLocations = upsertRecentLocations(settings.recentLocations, location);
           settingsBusy = true;
-          try { await writeJson(configFile, { location }); settings = { location }; } finally { settingsBusy = false; }
+          try { await writeJson(configFile, { location, recentLocations }); settings = { location, recentLocations }; } finally { settingsBusy = false; }
+          return send(200, state());
+        }
+        if (url.pathname === '/api/location-recent-delete') {
+          if (busy || settingsBusy) throw fail(409, '正在查询或保存位置，请稍后再修改');
+          if (typeof input.locationKey !== 'string' || !input.locationKey.trim()) throw fail(400, '请指定要删除的缓存地址');
+          const recentLocations = settings.recentLocations.filter(item => keyOf(item) !== input.locationKey);
+          settingsBusy = true;
+          try { await writeJson(configFile, { location: settings.location, recentLocations }); settings = { ...settings, recentLocations }; } finally { settingsBusy = false; }
           return send(200, state());
         }
         if (url.pathname === '/api/import-location') {
@@ -105,8 +115,9 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
           if (!old) throw fail(400, '未找到旧项目已选位置，请手动填写');
           const location = validateLocation({ label: old.title || '旧项目位置', lat: old.lat, lng: old.lng, adcode: old.adcode });
           if (busy || settingsBusy) throw fail(409, '正在查询或保存位置，请稍后再导入');
+          const recentLocations = upsertRecentLocations(settings.recentLocations, location);
           settingsBusy = true;
-          try { await writeJson(configFile, { location }); settings = { location }; } finally { settingsBusy = false; }
+          try { await writeJson(configFile, { location, recentLocations }); settings = { location, recentLocations }; } finally { settingsBusy = false; }
           return send(200, state());
         }
         if (url.pathname === '/api/query') {

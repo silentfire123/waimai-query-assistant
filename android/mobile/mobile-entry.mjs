@@ -5,6 +5,7 @@ try {
  globalThis.mobileApp=createMobileApp({storage,uuid:randomUUID,codeVersion});
  globalThis.mobileApp.locate=()=>nativeCall('locate');
  globalThis.mobileApp.exportDiagnostic=data=>nativeCall('export',{data});
+ globalThis.mobileApp.copyText=text=>nativeCall('copy',{text});
  document.getElementById('import-location').hidden=true;
  const settings=document.createElement('button');settings.className='text-button';settings.textContent='手机设置';settings.type='button';settings.onclick=async()=>{if(globalThis.mobileApp.isBusy()){document.getElementById('message').hidden=false;document.getElementById('message').textContent='正在查询，请结束后修改凭证';return;}try{await nativeCall('settings');}catch(error){document.getElementById('message').hidden=false;document.getElementById('message').textContent=error.message;}};document.querySelector('.top').append(settings);
  document.querySelector('.local').textContent='手机独立版';

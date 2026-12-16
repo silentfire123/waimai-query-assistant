@@ -28,3 +28,44 @@ export async function reverseLocation(input,{fetchImpl=fetch,key=getConfig('AMAP
  if(typeof j.regeocode.formatted_address!=='string'||!j.regeocode.formatted_address.trim()||typeof a.adcode!=='string'||!/^[1-9][0-9]{5}$/.test(a.adcode)||typeof city!=='string'||!city.trim())throw Object.assign(Error('当前位置未取得完整地址，请搜索地址选点纠正'),{status:502});
  return {...p,label:String(j.regeocode.formatted_address).slice(0,60),adcode:Number(a.adcode),city:city.slice(0,40),coordinateSystem:'GCJ-02'};
 }
+
+export const MAX_RECENT_LOCATIONS = 8;
+const roundCoord = value => Math.round(Number(value) * 1e6) / 1e6;
+function sanitizeRecentLocation(input) {
+ if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+ if (typeof input.label !== 'string' || !input.label.trim() || input.label.trim().length > 60) return null;
+ for (const key of ['lat', 'lng', 'adcode']) {
+  if (!['number', 'string'].includes(typeof input[key]) || String(input[key]).trim() === '') return null;
+ }
+ const lat = Number(input.lat), lng = Number(input.lng);
+ if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) return null;
+ if (!/^[1-9]\d{5}$/.test(String(input.adcode))) return null;
+ const result = { label: input.label.trim(), lat: roundCoord(lat), lng: roundCoord(lng), adcode: Number(input.adcode) };
+ if (typeof input.city === 'string' && input.city.trim() && input.city.trim().length <= 40) result.city = input.city.trim();
+ return result;
+}
+export function locationIdentity(loc) {
+ const clean = sanitizeRecentLocation(loc);
+ return clean ? JSON.stringify([clean.lat, clean.lng, clean.adcode]) : null;
+}
+export function normalizeRecentLocations(list, fallbackLocation = null, max = MAX_RECENT_LOCATIONS) {
+ const source = list === undefined ? (fallbackLocation ? [fallbackLocation] : []) : Array.isArray(list) ? list : [];
+ const seen = new Set(), items = [];
+ for (const entry of source) {
+  const clean = sanitizeRecentLocation(entry);
+  if (!clean) continue;
+  const id = JSON.stringify([clean.lat, clean.lng, clean.adcode]);
+  if (seen.has(id)) continue;
+  seen.add(id);
+  items.push(clean);
+  if (items.length >= max) break;
+ }
+ return items;
+}
+export function upsertRecentLocations(list, nextLocation, max = MAX_RECENT_LOCATIONS) {
+ const clean = sanitizeRecentLocation(nextLocation);
+ const normalized = normalizeRecentLocations(list, null, max);
+ if (!clean) return normalized;
+ const targetId = JSON.stringify([clean.lat, clean.lng, clean.adcode]);
+ return [clean, ...normalized.filter(item => JSON.stringify([item.lat, item.lng, item.adcode]) !== targetId)].slice(0, max);
+}

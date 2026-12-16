@@ -47,15 +47,15 @@ test('小蚕默认两类独立20页；退役渠道不会被调用；请求参数
   sessions.add(options.headers['X-Session-Id']);const body=JSON.parse(options.body);
   assert.ok(!('onlyAvailable' in body));assert.ok(!('inventory' in body));
   if(options.headers.methodname==='FusionService.GetFeedPromotions'){
-   assert.equal(body.sort,1);assert.equal(body.rebate_type,1);assert.equal(body.is_show_mt,true);assert.equal(body.offset,counts.full*20);counts.full++;
-   return Response.json({feed_items:Array.from({length:20},(_,i)=>feed(counts.full+'-'+i)),page_pv_id:'full-'+counts.full});
+   assert.equal(body.sort,1);assert.equal(body.rebate_type,1);assert.equal(body.is_show_mt,true);assert.equal(body.number,30);assert.equal(body.offset,counts.full*30);counts.full++;
+   return Response.json({feed_items:Array.from({length:30},(_,i)=>feed(counts.full+'-'+i)),page_pv_id:'full-'+counts.full});
   }
   assert.ok(!('sort' in body));counts.ratio++;return Response.json({list:[ratio(counts.ratio)],pv_id:'ratio-'+counts.ratio});
  });
  const data=await collectAll(undefined,{location,pause:async()=>{},log:()=>{},requestPage:async()=>({code:200,data:{data:[wm('w'+(++counts.wm),2)],scrollPageData:{page:counts.wm}}})});
  assert.deepEqual(counts,{full:20,ratio:20,wm:0});assert.equal(sessions.size,1);
  assert.equal(data.pagination.full.plannedPages,20);assert.equal(data.pagination.ratio.plannedPages,20);assert.equal(data.pagination.waimai,undefined);
- assert.equal(data.pagination.full.ordering,'upstream_unverified');assert.equal(data.pagination.full.retainedSoldOut,400);assert.equal(data.pagination.full.filteredActivities,0);
+ assert.equal(data.pagination.full.ordering,'upstream_unverified');assert.equal(data.pagination.full.retainedSoldOut,600);assert.equal(data.pagination.full.filteredActivities,0);
 });
 
 test('小蚕选择10/20页分别生效，一类早停不消耗另一类上限',async t=>{
@@ -74,7 +74,7 @@ test('小蚕登录/HTTP403立即停止共享网关，跳过类别仍有计划/�
 });
 
 test('小蚕连续无新增即停，不因不断变化的游标无限消耗页数',async t=>{
- let calls=0;t.mock.method(globalThis,'fetch',async(_url,options)=>{if(options.headers.methodname!=='FusionService.GetFeedPromotions')return Response.json({list:[]});calls++;return Response.json({feed_items:Array.from({length:20},()=>feed('same')),page_pv_id:String(calls)});});
+ let calls=0;t.mock.method(globalThis,'fetch',async(_url,options)=>{if(options.headers.methodname!=='FusionService.GetFeedPromotions')return Response.json({list:[]});calls++;return Response.json({feed_items:Array.from({length:30},()=>feed('same')),page_pv_id:String(calls)});});
  const r=await queryLive(20,{location,pause:async()=>{},log:()=>{}});assert.equal(calls,3);assert.equal(r.pagination.full.stopReason,'no_progress');
 });
 

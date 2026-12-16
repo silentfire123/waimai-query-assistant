@@ -116,12 +116,12 @@ test('真实协议边界：满返偏移推进且连续重复无新增时停止',
   const original=globalThis.fetch;let fullCalls=0,ratioCalls=0;const requests=[];
   globalThis.fetch=async(url,opts)=>{
     requests.push(opts);const body=JSON.parse(opts.body);
-    if(opts.headers.methodname==='FusionService.GetFeedPromotions'){fullCalls++;assert.equal(body.rebate_type,1);return Response.json({status:{code:0},feed_items:Array.from({length:20},()=>({source:1,store_platform:1,store:{id:'xc',name:'测试门店'},order_money:3000,user_rebate:1000,left_number:2}))});}
+    if(opts.headers.methodname==='FusionService.GetFeedPromotions'){fullCalls++;assert.equal(body.rebate_type,1);assert.equal(body.number,30);return Response.json({status:{code:0},feed_items:Array.from({length:30},()=>({source:1,store_platform:1,store:{id:'xc',name:'测试门店'},order_money:3000,user_rebate:1000,left_number:2}))});}
     ratioCalls++;return Response.json({status:{code:0},list:ratio});
   };
   t.after(()=>{globalThis.fetch=original;});
   const result=await queryLive(10,{location,log:()=>{}});
-  assert.deepEqual(requests.filter(r=>r.headers.methodname==='FusionService.GetFeedPromotions').map(r=>JSON.parse(r.body).offset),[0,20,40]);
+  assert.deepEqual(requests.filter(r=>r.headers.methodname==='FusionService.GetFeedPromotions').map(r=>JSON.parse(r.body).offset),[0,30,60]);
   assert.equal(fullCalls,3);assert.equal(ratioCalls,1);assert.equal(result.errors.length,0);
   assert.equal(result.coverage.filter(n=>n.includes('内容重复')).length,2);assert.ok(result.coverage.some(n=>n.includes('未提供下一页游标')));assert.equal(requests[0].headers['x-Teemo'],'0');
 });
@@ -168,7 +168,7 @@ test('有效分页：同一轮保持会话才能取得满返后续门店，每�
     const session=opts.headers['X-Session-Id'];const body=JSON.parse(opts.body);
     if(body.offset===0)firstSessions.push(session);
     const next=sessions.get(session)??0;sessions.set(session,next+1);
-    return Response.json({feed_items:Array.from({length:20},()=>feedStore('店'+next))});
+    return Response.json({feed_items:Array.from({length:30},()=>feedStore('店'+next))});
   };
   t.after(()=>{globalThis.fetch=original;});
   const result=await queryLive(3,{location,log:()=>{}});
@@ -196,7 +196,7 @@ test('有效分页：重复内容仍推进游标，并区分请求、内容、�
     if(opts.headers.methodname!=='FusionService.GetFeedPromotions')return Response.json({list:[]});
     const body=JSON.parse(opts.body);inputs.push(body.page_pv_id);calls++;
     const reachedThird=body.page_pv_id==='cursor-2';
-    const items=Array.from({length:17},()=>feedStore(reachedThird?'b':'a'));
+    const items=Array.from({length:27},()=>feedStore(reachedThird?'b':'a'));
     items.push({...feedStore('sold-out'),left_number:0},{...feedStore('bad-money'),user_rebate:0},{...feedStore('other-platform'),store_platform:2});
     return Response.json({feed_items:items,page_pv_id:calls===1?'cursor-1':calls===2?'cursor-2':null});
   };
@@ -206,7 +206,7 @@ test('有效分页：重复内容仍推进游标，并区分请求、内容、�
   assert.deepEqual(inputs,[null,'cursor-1','cursor-2']);
   const stats=buildReport(result).pagination.full;
   assert.equal(stats.requests,3);assert.equal(stats.uniquePages,2);assert.equal(stats.duplicatePages,1);
-  assert.equal(stats.rawItems,60);assert.equal(stats.classifiedItems,57);assert.equal(stats.eligibleActivities,54);assert.equal(stats.filteredActivities,3);
+  assert.equal(stats.rawItems,90);assert.equal(stats.classifiedItems,87);assert.equal(stats.eligibleActivities,84);assert.equal(stats.filteredActivities,3);
   assert.equal(stats.stores,3);assert.deepEqual(stats.pages.map(p=>p.newStores),[2,0,1]);
   assert.equal(stats.pages[1].cursorChanged,true);assert.equal(stats.stopReason,'page_limit');
 });
@@ -231,7 +231,7 @@ test('有效分页：单条满返缺失金额不丢弃同页合法门店，报�
   globalThis.fetch=async(url,opts)=>{
     if(opts.headers.methodname!=='FusionService.GetFeedPromotions')return Response.json({list:[]});
     calls++;const bad=feedStore('unknown');delete bad.user_rebate;
-    return Response.json({feed_items:calls===1?[bad,...Array.from({length:19},()=>feedStore('valid'))]:[feedStore('later')]});
+    return Response.json({feed_items:calls===1?[bad,...Array.from({length:29},()=>feedStore('valid'))]:[feedStore('later')]});
   };
   t.after(()=>{globalThis.fetch=original;});
   const result=await queryLive(3,{location,log:()=>{}});const report=buildReport(result);

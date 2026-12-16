@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
      if(operation.equals("settings")){settings(id);return;}
      if(operation.equals("locate")){locate(id);return;}
      if(operation.equals("export")){export(id,input.getJSONObject("data"));return;}
+     if(operation.equals("copy")){copyText(id,input.optString("text",""));return;}
      if(!operation.equals("http")){reply(id,null,"未支持的手机操作");return;}
      worker.execute(()->{try{
       Object value=Upstream.browserRequest(input);
@@ -151,6 +152,7 @@ public class MainActivity extends Activity {
  private void completeAddress(String requestId,JSONObject value,String error){main.post(()->{if(Objects.equals(locationRequest,requestId))finishLocation(value,error);});}
  private void stopLocationUpdates(){if(locationListener!=null){try{((LocationManager)getSystemService(LOCATION_SERVICE)).removeUpdates(locationListener);}catch(Exception ignored){}locationListener=null;}}
  private void finishLocation(JSONObject value,String error){String id=locationRequest;locationRequest=null;resolvingLocation=false;stopLocationUpdates();if(id!=null)reply(id,value,error);}
+ private void copyText(String id,String text){if(text==null||text.trim().isEmpty()||text.length()>200){reply(id,null,"店名内容无效，无法复制");return;}try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm==null){reply(id,null,"系统剪贴板不可用");return;}cm.setPrimaryClip(ClipData.newPlainText("store-name",text));reply(id,true,null);}catch(Exception e){reply(id,null,"复制失败，请手动复制");}}
  private void export(String id,JSONObject data){if(exportRequest!=null){reply(id,null,"文件保存已在进行中");return;}exportRequest=id;exportText=data.toString();Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"waimai-diagnostic.json");try{startActivityForResult(intent,12);}catch(Exception e){exportRequest=null;exportText=null;reply(id,null,"系统没有可用的文件保存程序");}}
  @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==12&&exportRequest!=null){String id=exportRequest,text=exportText;exportRequest=null;exportText=null;if(result!=RESULT_OK||intent==null||intent.getData()==null){reply(id,null,"已取消保存");return;}Uri uri=intent.getData();worker.execute(()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(text.getBytes(StandardCharsets.UTF_8));reply(id,true,null);}catch(Exception e){reply(id,null,"文件保存失败，请重新选择位置");}});}}
  @Override public void onBackPressed(){handleBack();}

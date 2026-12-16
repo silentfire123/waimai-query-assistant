@@ -1,5 +1,9 @@
 # 第三方参考
 
+## 2026-12-16 满返分页容量与 WAF 文案参考
+
+核对 `lyrric/xiaochan` `dev` 分支（`231de30`、`a59a535`）与 `lyrric/xiaocan-front` `dev` 分支（`a743bc9`）。经本机匿名单变量实测，`FusionService.GetFeedPromotions` 在 `number=30` 下首屏返回 30 条美团满返，且同会话第二页（`offset=30`）返回 30 条无重叠记录；据此将满返每页数量由 20 提升至 30，并补全 403 中文 WAF 文案（`Web应用防护服务`）识别。未采用随机生成用户 ID、代理池重试或上游筛选过滤。
+
 ## 2026-11-17 当前修复：Referer及实测接口组合
 
 请求头参照`lyrric/xiaochan`提交`3eb3bd3db73993345b2548b17a3cf554368553ec`的Referer格式（wx52ae＋8位十六进制后缀）。本机单变量A/B确认旧固定值403、新格式200、旧值复测403；生产每次生成新后缀，未复制作者身份或更改UA。Node和Java HTTPS匿名查询均取得真实数据，具体WAF规则不可见，不承诺永久可用。

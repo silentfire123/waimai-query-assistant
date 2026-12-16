@@ -40,17 +40,39 @@ function activityGroup(store,kind) {
   return `<section class="activity-group" aria-label="${title}"><h4>${title}<span>${store.activities.length} 条活动</span></h4><ul class="activities">${render(first)}</ul>${rest.activities.length?`<details class="more-activities"><summary>展开其余 ${rest.activities.length} 条${title}活动</summary><ul class="activities">${render(rest)}</ul></details>`:''}</section>`;
 }
 function row(store, kind, match, index) {
-  return `<article class="store"><div>${match ? `<span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '同名待确认'}</span>` : ''}<h3>${esc(store.name)}</h3>${match?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  return `<article class="store"><div>${match ? `<span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '同名待确认'}</span>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div>${match?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
   const report = demo || state?.report;
   const search = $('search').value.trim().normalize('NFKC').toLowerCase();
+  const onlyAvailable = !!$('only-available')?.checked;
+  const hasRemaining = a => a?.inventoryState === 'reported_remaining' || (a?.inventoryState == null && typeof a?.inventory === 'number' && Number.isFinite(a.inventory) && a.inventory > 0);
   let rows = report ? tab === 'overlap' ? [...report.matches, ...report.candidates].map(m => ({ store:m.full, match:m })) : (tab === 'full' ? report.fullStores : report.ratioStores).map(store => ({ store })) : [];
   rows = rows.filter(({store}) => store.name.normalize('NFKC').toLowerCase().includes(search));
+  const searchedCount = rows.length;
+  if (onlyAvailable) {
+    rows = rows.flatMap(({store, match}) => {
+      if (match) {
+        const fullActs = match.full.activities.filter(hasRemaining);
+        const ratioActs = match.ratio.activities.filter(hasRemaining);
+        if (!fullActs.length || !ratioActs.length) return [];
+        const nextFull = { ...match.full, activities: fullActs }, nextRatio = { ...match.ratio, activities: ratioActs };
+        return [{ store: nextFull, match: { ...match, full: nextFull, ratio: nextRatio } }];
+      }
+      const acts = store.activities.filter(hasRemaining);
+      return acts.length ? [{ store: { ...store, activities: acts } }] : [];
+    });
+  }
+  const filterStatus = $('filter-status');
+  if (filterStatus) {
+    filterStatus.hidden = !(report && onlyAvailable);
+    filterStatus.textContent = report && onlyAvailable ? `已开启本地筛选：仅显示接口明确有余量（>0）的活动，不含明确无名额与名额未知；当前显示 ${rows.length} / ${searchedCount} 家。` : '';
+  }
   if (rows.length) { $('result-list').innerHTML = rows.map(({store, match},index) => row(store, tab, match,index)).join(''); rows.forEach(({match},index)=>{if(match)bindCalculator(match,index);}); return; }
   let title = '从一个位置开始', detail = '设置位置后点击查询，或先查看演示。不会自动调用真实接口。';
   if (report) {
-    if (search) { title = '没有找到这个名字'; detail = '试试更短的关键词，或切换到另一份名单。'; }
+    if (onlyAvailable && searchedCount > 0) { title = '当前筛选下没有明确有余量的商家'; detail = '「仅看有余量」仅保留接口明确返回余量大于 0 的活动，不含明确无名额与名额未知活动；取消勾选可查看完整名单。'; }
+    else if (search) { title = '没有找到这个名字'; detail = '试试更短的关键词，或切换到另一份名单。'; }
     else if (tab !== 'overlap') { title = '本次未取得有效名单'; detail = '请检查采集范围和错误信息；空名单不一定代表附近没有活动。'; }
     else if (report.status === 'partial' || report.status === 'blocked') { title = '采集不完整，暂不能判断重合'; detail = '仍可切换查看已取得的名单。上方提醒会说明未取得或未纳入的活动；无需因缺字段而反复查询。'; }
     else { title = '本次样本暂未发现重合'; detail = '不代表附近没有重合商家。可以查看两侧名单；分页覆盖和异名门店仍可能影响结果。'; }
@@ -73,6 +95,7 @@ function render() {
   $('edit-location').textContent = location ? '修改位置' : '设置位置';
   $('edit-location').disabled = state.busy;
   $('import-location').disabled = state.busy;
+  renderRecentLocations();
   renderLocationControls();
   $('pages').disabled = state.busy;
   renderQueryControls();
@@ -91,7 +114,7 @@ function render() {
       if (line.includes('未提供下一页游标')) return '（接口无下一页游标）';
       if (line.includes('返回空页')) return '（接口返回空页）';
       if (line.includes('游标重复')) return '（分页游标重复）';
-      if (line.includes('不足 20 条')) return '（响应不足一页，停止）';
+      if (/不足 \d+ 条/.test(line)) return '（响应不足一页，停止）';
       return '';
     };
     const legacyActual = fullRead != null && ratioRead != null ? '本次实际读取：满返 ' + fullRead + '/' + limit + ' 页' + stopReason('full') + '；比例返 ' + ratioRead + '/' + limit + ' 页' + stopReason('ratio') + '。' : '';
@@ -170,6 +193,7 @@ $('query').onclick = async () => {
 $('demo').onclick = async () => { try { demo = await api('/api/demo'); $('search').value = ''; message(''); render(); } catch(e) { message(e.message, true); } };
 $('leave-demo').onclick = () => { demo = null; $('search').value = ''; render(); };
 $('search').addEventListener('input', renderList);
+if ($('only-available')) $('only-available').addEventListener('change', renderList);
 document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { tab = button.dataset.tab; $('search').value = ''; render(); });
 setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && state.nextAllowedAt > Date.now() - 1500) renderQueryControls(); }, 250);
 refresh();
@@ -209,6 +233,7 @@ function renderLocationControls() {
  $('locate-once').textContent = locationOperation === 'locate' ? '正在定位…' : '获取当前位置（仅一次）';
  $('location-form').querySelector('button[type=submit]').disabled = !state || !!state.busy || active || (!!globalThis.mobileApp && !locationCandidate);
  $('address-results').children && Array.from($('address-results').children).forEach(button => { button.disabled = !!state?.busy || active; });
+ if ($('recent-location-list')?.children) Array.from($('recent-location-list').children).forEach(chip => { if (chip.children) Array.from(chip.children).forEach(button => { button.disabled = !state || !!state.busy || active; }); });
  $('edit-location').disabled = !!state?.busy || active;
  const hint = $('location-operation');
  hint.hidden = !active && !wait;
@@ -266,4 +291,107 @@ $('export-diagnostic').addEventListener('click',async event=>{
  event.preventDefault();
  try{const data=await api('/api/diagnostics');if(globalThis.mobileApp){await globalThis.mobileApp.exportDiagnostic(data);message('诊断已保存到选择的位置。');return;}const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='diagnostic.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  catch(error){message(error.message,true);}
+});
+
+function renderRecentLocations() {
+ const container = $('recent-locations'), list = $('recent-location-list');
+ if (!container || !list) return;
+ const items = Array.isArray(state?.recentLocations) ? state.recentLocations : [];
+ container.hidden = !items.length;
+ list.replaceChildren();
+ const disabled = !state || !!state.busy || !!locationOperation;
+ for (const item of items) {
+  const active = item.locationKey != null && item.locationKey === state?.locationKey;
+  const chip = document.createElement('span');
+  chip.className = active ? 'recent-chip is-active' : 'recent-chip';
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'recent-pick';
+  pick.textContent = item.label;
+  pick.disabled = disabled;
+  pick.setAttribute('aria-pressed', String(active));
+  if (item.city) pick.setAttribute('title', item.label + ' · ' + item.city);
+  pick.onclick = async () => {
+   if (!state || state.busy || locationOperation || item.locationKey === state.locationKey) return;
+   const payload = { label: item.label, lat: item.lat, lng: item.lng, adcode: item.adcode, ...(item.city ? { city: item.city } : {}) };
+   try {
+    state = await api('/api/location', payload);
+    $('location-form').hidden = true;
+    locationCandidate = false;
+    $('address-results').replaceChildren();
+    message('已切换到「' + item.label + '」，点击「查询重合商家」获取该位置活动。');
+    render();
+   } catch (e) { message(e.message, true); }
+  };
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'recent-delete';
+  del.textContent = '×';
+  del.disabled = disabled;
+  del.setAttribute('aria-label', '删除最近地址 ' + item.label);
+  del.setAttribute('title', '从最近地址中移除');
+  del.onclick = async () => {
+   if (!state || state.busy || locationOperation) return;
+   try {
+    state = await api('/api/location-recent-delete', { locationKey: item.locationKey });
+    message('已从最近地址中移除「' + item.label + '」。');
+    render();
+   } catch (e) { message(e.message, true); }
+  };
+  chip.append(pick, del);
+  list.append(chip);
+ }
+}
+
+function updateBackToTop() {
+ const btn = $('back-to-top');
+ if (!btn) return;
+ const top = typeof globalThis.scrollY === 'number' ? globalThis.scrollY : (document.documentElement?.scrollTop ?? 0);
+ btn.hidden = top < 360;
+}
+if ($('back-to-top')) {
+ $('back-to-top').onclick = () => {
+  if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo({ top: 0, behavior: 'smooth' });
+ };
+}
+if (typeof globalThis.addEventListener === 'function') {
+ globalThis.addEventListener('scroll', updateBackToTop, { passive: true });
+ updateBackToTop();
+}
+
+async function copyTextToClipboard(text) {
+ if (globalThis.mobileApp?.copyText) { await globalThis.mobileApp.copyText(text); return; }
+ if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(text); return; }
+ if (typeof document.createElement === 'function' && document.body?.append && typeof document.execCommand === 'function') {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style && (area.style.position = 'fixed', area.style.opacity = '0');
+  document.body.append(area);
+  area.select?.();
+  const ok = document.execCommand('copy');
+  area.remove?.();
+  if (ok) return;
+ }
+ throw new Error('当前环境不支持自动复制，请长按店名手动复制');
+}
+
+$('result-list')?.addEventListener('click', async event => {
+ const target = event?.target;
+ const button = typeof target?.closest === 'function' ? target.closest('.copy-store-name') : (target?.dataset?.copyName ? target : null);
+ const name = button?.dataset?.copyName;
+ if (!name) return;
+ try {
+  await copyTextToClipboard(name);
+  button.textContent = '已复制';
+  button.className = 'copy-store-name is-copied';
+  if (button._copyTimer) clearTimeout(button._copyTimer);
+  button._copyTimer = setTimeout(() => {
+   button.textContent = '复制';
+   button.className = 'copy-store-name';
+   button._copyTimer = null;
+  }, 1800);
+ } catch (e) {
+  message(e?.message || '复制失败，请手动复制店名。', true);
+ }
 });

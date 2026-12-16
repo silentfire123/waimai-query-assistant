@@ -16,8 +16,8 @@ try{
  if(Test-Path -LiteralPath $build){$resolved=(Resolve-Path -LiteralPath $build).Path;if($resolved -ne $build){throw 'Build path resolution mismatch'};Remove-Item -LiteralPath $resolved -Recurse -Force}
  New-Item -ItemType Directory "$build\compiled","$build\classes","$build\dex","$build\generated" -Force|Out-Null
  node scripts/prepare-android.mjs;Check 'public assets'
- & "$BuildTools\aapt2.exe" compile --dir android/app/src/main/res -o "$build\compiled\resources.zip";Check 'resource compilation'
- & "$BuildTools\aapt2.exe" link -o "$build\unsigned.apk" -I $PlatformJar --manifest android/app/src/main/AndroidManifest.xml -A "$build\assets" --java "$build\generated" "$build\compiled\resources.zip";Check 'resource linking'
+ & "$BuildTools\aapt2.exe" compile --dir android/app/src/main/res -o "android/build/compiled/resources.zip";Check 'resource compilation'
+ & "$BuildTools\aapt2.exe" link -o "android/build/unsigned.apk" -I $PlatformJar --manifest android/app/src/main/AndroidManifest.xml -A "android/build/assets" --java "android/build/generated" "android/build/compiled/resources.zip";Check 'resource linking'
  $sources=Get-ChildItem android/app/src/main/java -Recurse -Filter '*.java'|ForEach-Object {$_.FullName}
  & "$JavaHome\bin\javac.exe" '-J-Duser.language=en' -encoding UTF-8 --release 8 -classpath $PlatformJar -d "$build\classes" $sources;Check 'Java compilation'
  $classes=Get-ChildItem "$build\classes" -Recurse -Filter '*.class'|ForEach-Object {$_.FullName}

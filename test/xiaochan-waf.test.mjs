@@ -39,9 +39,12 @@ test('匿名查询更新Referer后取得满返及专用比例返分页，status-
 });
 
 test('Referer适配不绕过WAF停止机制，首次拦截仍只请求一次',async t=>{
- let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('腾讯云WAF',{status:403});});
- const r=await queryLive(20,{location,log:()=>{},pause:async()=>{}});
- assert.equal(calls,1);assert.equal(r.errors[0].code,'UPSTREAM_WAF');assert.equal(r.pagination.ratio.requests,0);
+ for(const body of ['腾讯云WAF','Web应用防护服务检测您当前访问存在Web安全风险或访问不合规']){
+  let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response(body,{status:403});});
+  const r=await queryLive(20,{location,log:()=>{},pause:async()=>{}});
+  assert.equal(calls,1);assert.equal(r.errors[0].code,'UPSTREAM_WAF');assert.equal(r.pagination.ratio.requests,0);
+  t.mock.restoreAll();
+ }
 });
 
 test('旧比例返list与新版feed导入都保持兼容',()=>{

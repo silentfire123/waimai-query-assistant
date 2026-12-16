@@ -1,6 +1,6 @@
 import {collectAll} from '../../collector.mjs';
 import {buildReport,demoReport,searchLocations,projectXiaochanSnapshot} from '../../core.mjs';
-import {toGcj02} from '../../location.mjs';
+import {toGcj02,normalizeRecentLocations,upsertRecentLocations} from '../../location.mjs';
 import {readResourceJson} from '../../platform.mjs';
 import {diagnosticSummary} from '../../diagnostic-core.mjs';
 
@@ -8,12 +8,12 @@ import {diagnosticSummary} from '../../diagnostic-core.mjs';
 export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,search=searchLocations,clock=Date.now,cooldownMs=10000}) {
  let saved=storage.read()??{};
  if(saved.version!=null&&saved.version!==1)throw Error('手机缓存版本不兼容，请先备份或清除应用数据');
- let location=saved.location??null,snapshot=saved.snapshot??{report:null,attempt:null},diagnostic=saved.diagnostic??null;
+ let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),snapshot=saved.snapshot??{report:null,attempt:null},diagnostic=saved.diagnostic??null;
  let locating=false,busy=false,progress='',nextAllowedAt=Number(saved.nextAllowedAt)||0,locationNextAt=0;
  const keyOf=loc=>loc?JSON.stringify([loc.lat,loc.lng,loc.adcode]):null;
- const persist=()=>storage.write({version:1,location,snapshot,diagnostic,nextAllowedAt});
+ const persist=()=>storage.write({version:1,location,recentLocations,snapshot,diagnostic,nextAllowedAt});
  if(snapshot.attempt?.status==='running'){snapshot={...snapshot,attempt:{...snapshot.attempt,status:'blocked',errors:[{source:'query',message:'上次查询被系统中断，请在前台手动重试；已保存的结果保留'}]}};nextAllowedAt=clock()+cooldownMs;persist();}
- const state=()=>structuredClone({codeVersion,location,locationKey:keyOf(location),...projectXiaochanSnapshot(snapshot),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
+ const state=()=>structuredClone({codeVersion,location,locationKey:keyOf(location),recentLocations:recentLocations.map(item=>({...item,locationKey:keyOf(item)})),...projectXiaochanSnapshot(snapshot),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
  function validate(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('请填写查询位置');
   if(typeof value.label!=='string'||!value.label.trim()||value.label.trim().length>60)throw Error('位置名称需为 1–60 个字符');
@@ -39,7 +39,13 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
   if(route==='/api/diagnostics'){if(!diagnostic)throw Error('尚无查询诊断，请先手动完成一次查询');return diagnosticSummary(diagnostic);}
   if(route==='/api/import-location')throw Error('手机不读取电脑旧配置，请搜索地址选点');
   if(route==='/api/location'){
-   if(busy)throw Error('正在查询，请稍后再修改位置');const next=validate(value),old=location;location=next;try{persist();}catch(error){location=old;throw error;}return state();
+   if(busy)throw Error('正在查询，请稍后再修改位置');const next=validate(value),old=location,oldRecent=recentLocations;location=next;recentLocations=upsertRecentLocations(recentLocations,next);try{persist();}catch(error){location=old;recentLocations=oldRecent;throw error;}return state();
+  }
+  if(route==='/api/location-recent-delete'){
+   if(busy||locating)throw Error('正在查询或定位，请稍后再修改');
+   if(typeof value?.locationKey!=='string'||!value.locationKey.trim())throw Error('请指定要删除的缓存地址');
+   const oldRecent=recentLocations;recentLocations=recentLocations.filter(item=>keyOf(item)!==value.locationKey);
+   try{persist();}catch(error){recentLocations=oldRecent;throw error;}return state();
   }
   if(route==='/api/location-search'||route==='/api/location-current'){
    if(clock()<locationNextAt)throw Error('位置操作较频繁，请稍后重试');locationNextAt=clock()+1500;
@@ -58,8 +64,8 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
      const cities=await readResourceJson('cities.json'),city=cities[String(nearby[0].candidate.adcode)];
      if(!city||nearby.some(item=>item.candidate.city.trim()!==city))throw Error('当前位置城市与行政区划不一致，请搜索附近地址；原位置未更改');
      if(busy||location!==previous)throw Error('位置或查询状态已变化，本次定位未保存，请重试');
-     const next=validate({...nearby[0].candidate,...point,city,label:('当前位置 · '+value.address).slice(0,60)});location=next;
-     try{persist();}catch(error){location=previous;throw Error('当前位置保存失败，原位置未更改');}
+     const next=validate({...nearby[0].candidate,...point,city,label:('当前位置 · '+value.address).slice(0,60)}),oldRecent=recentLocations;location=next;recentLocations=upsertRecentLocations(recentLocations,next);
+     try{persist();}catch(error){location=previous;recentLocations=oldRecent;throw Error('当前位置保存失败，原位置未更改');}
      return {location:structuredClone(location),state:state()};
     }finally{locating=false;}
    }

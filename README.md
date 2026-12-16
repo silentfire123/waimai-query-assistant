@@ -6,9 +6,11 @@
 
 ## 当前版本
 
-**[1.0.6 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.6) / versionCode=9** 是当前已发布版本。源码已进入 **1.0.7 / versionCode=10** 候选，加入启动时 GitHub Release 更新检查；1.0.7 需要先手动覆盖安装，之后才能从 App 内更新后续版本。1.0.6 的功能说明见 [1.0.6 说明](docs/release-1.0.6.md)。
+**[1.0.8 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.8)（`versionCode=11`）**已发布。此版本新增双端最近使用地址缓存（最多 8 条快捷切换与单条删除）、全列表一键复制完整店名、本地「仅看有余量」筛选和回到顶部按钮；同步将满返单页条数由 20 提升至 30（已实测分页推进）、补全中文 WAF 提示识别，并包含比例返分页偶发内部错误的单次同游标重试。
 
-在上方 Release 的 Assets 下载 `waimai-assistant-1.0.6.apk`，附 `SHA256SUMS.txt`。本地备份位于 `output/android/1.0.6/`。沿用原测试签名，可覆盖安装；不要先卸载或清除应用数据。安装与构建见 [安卓说明](android/README.md)。
+在 Release 的 Assets 下载 `waimai-assistant-1.0.8.apk`。`SHA256SUMS.txt` 用于校验安装包，`update.json` 供 App 检查更新，手动安装时不需要下载它。**已安装 1.0.7 的设备可在启动时通过内置更新升级；从 1.0.6 或更早版本升级需手动覆盖安装**；沿用原测试签名，不要先卸载或清除应用数据。
+
+App 启动时会后台检查更新，只有发现新版本才弹窗显示升级说明。选择「立即更新」会下载并校验 APK，再由 Android 系统确认安装；选择「暂不更新」则下次启动时再检查。更新检查失败不影响正常查询。安装与构建见 [安卓说明](android/README.md)，发布所需附件见 [更新发布指南](docs/android-updater.md)。
 
 ## 手机使用
 
