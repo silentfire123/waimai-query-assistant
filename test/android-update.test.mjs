@@ -25,5 +25,12 @@ test('安卓更新入口：启动检查、双按钮弹窗、安装权限和安�
  assert.match(manager,/MessageDigest\.getInstance\("SHA-256"\)/);
  assert.match(manager,/APK 校验失败/);
  assert.match(manager,/release-assets\.githubusercontent\.com/);
+ assert.match(manager,/void upToDate\(String currentVersion\)/);
+ assert.match(manager,/SocketTimeoutException/);
+ assert.match(manager,/连接 GitHub 超时/);
+ assert.match(manager,/连接 GitHub 失败/);
+ assert.match(activity,/当前版本："\+currentVersion\(\)/);
+ assert.match(activity,/checkUpdate\.setText\("检查更新"\)/);
+ assert.match(activity,/当前已是最新版本/);
  assert.match(provider,/openFile\(Uri uri/);
 });

@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
   });web.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}});
    web.loadUrl(ORIGIN+"/");checkForUpdate();
  }
-  private void checkForUpdate(){if(updateCheckStarted)return;updateCheckStarted=true;UpdateManager.check(this,new UpdateManager.Callback(){@Override public void found(UpdateManager.UpdateInfo info){main.post(()->showUpdateDialog(info));}@Override public void failed(String message){}});}
+  private void checkForUpdate(){if(updateCheckStarted)return;updateCheckStarted=true;UpdateManager.check(this,new UpdateManager.Callback(){@Override public void found(UpdateManager.UpdateInfo info){main.post(()->showUpdateDialog(info));}@Override public void upToDate(String currentVersion){}@Override public void failed(String message){}});}
   private void showUpdateDialog(UpdateManager.UpdateInfo info){if(isFinishing()||isDestroyed())return;TextView text=new TextView(this);text.setText("当前版本："+currentVersion()+"\n最新版本："+info.versionName+"\n\n"+info.notes);text.setTextSize(16);text.setTextColor(Color.rgb(35,45,40));text.setPadding(36,12,36,12);ScrollView scroll=new ScrollView(this);scroll.addView(text);new AlertDialog.Builder(this).setTitle("发现新版本 "+info.versionName).setView(scroll).setNegativeButton("暂不更新",null).setPositiveButton("立即更新",(dialog,which)->downloadUpdate(info)).show();}
   private String currentVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "未知";}}
   private void downloadUpdate(UpdateManager.UpdateInfo info){ProgressDialog progress=ProgressDialog.show(this,"正在准备更新","正在下载并校验 APK…",true,false);UpdateManager.download(this,info,new UpdateManager.DownloadCallback(){@Override public void completed(File apk){main.post(()->{progress.dismiss();installOrRequestPermission(apk);});}@Override public void failed(String message){main.post(()->{progress.dismiss();new AlertDialog.Builder(MainActivity.this).setTitle("更新失败").setMessage(message).setPositiveButton("知道了",null).show();});}});}
@@ -85,12 +85,28 @@ public class MainActivity extends Activity {
   TextView note=new TextView(this);note.setText("可留空使用匿名查询。仅填写本人合法持有的凭证，不会读取微信或电脑配置。凭证使用手机密钥加密保存，不随诊断导出。空白保留旧值，勾选下方可删除全部。\n查询请保持应用在前台，退出或被系统回收可能中断。首次运行建议更新 Android System WebView。");layout.addView(note);
   EditText silk=field(layout,"小蚕 Silk ID（成对填写）",saved.optString("XC_SILK_ID",""),false),user=field(layout,"小蚕 User ID",saved.optString("XC_USER_ID",""),false);
   CheckBox clear=new CheckBox(this);clear.setText("删除全部已保存凭证，恢复匿名模式");layout.addView(clear);
-  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("手机凭证设置").setView(scroll).setPositiveButton("保存",null).setNegativeButton("取消",(d,w)->reply(id,null,"已取消，凭证未修改")).setOnCancelListener(d->reply(id,null,"已取消，凭证未修改")).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{
+  int gap=(int)(16*getResources().getDisplayMetrics().density);
+  View divider=new View(this);LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,(int)Math.max(1,getResources().getDisplayMetrics().density));dividerParams.topMargin=gap;dividerParams.bottomMargin=gap;divider.setLayoutParams(dividerParams);divider.setBackgroundColor(Color.rgb(220,227,221));layout.addView(divider);
+  TextView versionText=new TextView(this);versionText.setText("当前版本："+currentVersion());versionText.setTextColor(Color.rgb(31,48,44));layout.addView(versionText);
+  Button checkUpdate=new Button(this);checkUpdate.setText("检查更新");LinearLayout.LayoutParams btnParams=new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT);btnParams.topMargin=(int)(8*getResources().getDisplayMetrics().density);checkUpdate.setLayoutParams(btnParams);layout.addView(checkUpdate);
+  TextView updateStatus=new TextView(this);updateStatus.setVisibility(View.GONE);updateStatus.setPadding(0,(int)(8*getResources().getDisplayMetrics().density),0,0);layout.addView(updateStatus);
+  final boolean[] replied={false};
+  final java.util.function.BiConsumer<Object,String> finishReply=(val,err)->{if(replied[0])return;replied[0]=true;reply(id,val,err);};
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("手机设置").setView(scroll).setPositiveButton("保存",null).setNegativeButton("取消",(d,w)->finishReply.accept(null,"已取消，凭证未修改")).setOnCancelListener(d->finishReply.accept(null,"已取消，凭证未修改")).create();
+  checkUpdate.setOnClickListener(v->{
+   checkUpdate.setEnabled(false);checkUpdate.setText("正在检查更新…");updateStatus.setVisibility(View.VISIBLE);updateStatus.setTextColor(Color.rgb(98,113,107));updateStatus.setText("正在连接 GitHub 检查更新…");
+   UpdateManager.check(MainActivity.this,new UpdateManager.Callback(){
+    @Override public void found(UpdateManager.UpdateInfo info){main.post(()->{if(isFinishing()||isDestroyed())return;checkUpdate.setEnabled(true);checkUpdate.setText("检查更新");if(dialog.isShowing())dialog.dismiss();finishReply.accept(true,null);showUpdateDialog(info);});}
+    @Override public void upToDate(String ver){main.post(()->{if(isFinishing()||isDestroyed())return;checkUpdate.setEnabled(true);checkUpdate.setText("检查更新");updateStatus.setTextColor(Color.rgb(35,100,71));updateStatus.setText("当前已是最新版本（"+(ver==null||ver.isEmpty()?currentVersion():ver)+"）");});}
+    @Override public void failed(String message){main.post(()->{if(isFinishing()||isDestroyed())return;checkUpdate.setEnabled(true);checkUpdate.setText("检查更新");updateStatus.setTextColor(Color.rgb(158,52,45));updateStatus.setText(message);});}
+   });
+  });
+  dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{
    JSONObject next=clear.isChecked()?new JSONObject():new JSONObject(saved.toString());if(!clear.isChecked()){
     String a=silk.getText().toString().trim(),b=user.getText().toString().trim();if(a.isEmpty())a="0";if(b.isEmpty())b="0";
     if(!a.matches("0|[1-9][0-9]{0,11}")||!b.matches("0|[1-9][0-9]{0,11}")||a.equals("0")!=b.equals("0"))throw new IllegalArgumentException("小蚕 ID 须为成对的最多 12 位数字；留空即匿名");
     next.put("XC_SILK_ID",a).put("XC_USER_ID",b);
-   }store.saveSecrets(next);dialog.dismiss();Toast.makeText(this,"已保存到手机，下次查询生效",Toast.LENGTH_LONG).show();reply(id,true,null);
+   }store.saveSecrets(next);dialog.dismiss();Toast.makeText(this,"已保存到手机，下次查询生效",Toast.LENGTH_LONG).show();finishReply.accept(true,null);
   }catch(IllegalArgumentException error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}catch(Exception error){Toast.makeText(this,"保存失败，请检查手机剩余空间",Toast.LENGTH_LONG).show();}}));dialog.show();
  }
  private void locate(String id){if(locationRequest!=null){reply(id,null,"定位已经在进行中");return;}locationRequest=id;

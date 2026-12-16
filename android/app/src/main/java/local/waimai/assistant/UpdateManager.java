@@ -18,7 +18,7 @@ final class UpdateManager {
  private static final int MAX_METADATA=2*1024*1024;
  private static final int MAX_APK=100*1024*1024;
 
- interface Callback { void found(UpdateInfo info); void failed(String message); }
+ interface Callback { void found(UpdateInfo info); void upToDate(String currentVersion); void failed(String message); }
  interface DownloadCallback { void completed(File apk); void failed(String message); }
 
  static final class UpdateInfo {
@@ -34,10 +34,16 @@ final class UpdateManager {
   new Thread(()->{
    try{
     JSONObject manifest=getJson(MANIFEST,"application/json");
-    UpdateInfo info=parseManifest(context,manifest);
-    if(info==null){callback.failed("没有找到可安装的 APK 更新");return;}
+    String version=normalizeVersion(manifest.optString("versionName","").trim());
+    long remoteCode=manifest.optLong("versionCode",-1);
+    if(version==null||remoteCode<1){callback.failed("远端更新清单格式异常，暂无法检查更新");return;}
+    PackageInfo current=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
+    long currentCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
+    if(remoteCode<=currentCode||compareVersions(version,current.versionName)<=0){callback.upToDate(current.versionName);return;}
+    UpdateInfo info=buildUpdateInfo(version,manifest);
+    if(info==null){callback.failed("远端更新清单缺少有效安装包或校验值");return;}
     callback.found(info);
-   }catch(Exception e){callback.failed("版本检查失败");}
+   }catch(Exception e){callback.failed(describeCheckError(e));}
   },"waimai-update-check").start();
  }
 
@@ -61,13 +67,7 @@ final class UpdateManager {
   return file.isFile()&&file.length()>0?file:null;
  }
 
- private static UpdateInfo parseManifest(Context context,JSONObject manifest)throws Exception{
-  String version=normalizeVersion(manifest.optString("versionName","").trim());
-  long remoteCode=manifest.optLong("versionCode",-1);
-  if(version==null||remoteCode<1)return null;
-  PackageInfo current=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
-  long currentCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
-  if(remoteCode<=currentCode||compareVersions(version,current.versionName)<=0)return null;
+ private static UpdateInfo buildUpdateInfo(String version,JSONObject manifest){
   String apkName=manifest.optString("apkName",APK_PREFIX+version+".apk").trim();
   if(!apkName.matches("waimai-assistant-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk")||!apkName.equals(APK_PREFIX+version+".apk"))return null;
   String sha=normalizeDigest(manifest.optString("sha256",null));
@@ -79,6 +79,16 @@ final class UpdateManager {
   if(notes.isEmpty())notes="本次发布未提供更新说明。";
   if(notes.length()>8000)notes=notes.substring(0,8000)+"\n…";
   return new UpdateInfo(version,title,notes,url,sha,apkName);
+ }
+
+ private static String describeCheckError(Exception e){
+  if(e instanceof SocketTimeoutException)return "连接 GitHub 超时，请检查网络或开启可访问 GitHub 的代理后重试";
+  if(e instanceof SecurityException)return "更新地址校验未通过";
+  if(e instanceof org.json.JSONException)return "远端更新清单解析失败";
+  String msg=e.getMessage();
+  if(msg!=null&&(msg.startsWith("更新服务返回 HTTP ")||msg.startsWith("更新地址")||msg.startsWith("更新信息")))return msg;
+  if(e instanceof IOException)return "连接 GitHub 失败，请检查网络或开启可访问 GitHub 的代理后重试";
+  return "版本检查失败，请检查网络后重试";
  }
 
  private static JSONObject getJson(String url,String accept)throws Exception{return new JSONObject(getText(url,accept));}
