@@ -1,6 +1,6 @@
 # 安卓独立版（自用测试版）
 
-当前已发布 **[1.0.9 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.9)**（`versionCode=12`）。在「手机设置」中新增当前版本号展示与手动「检查更新」入口，明确提示已是最新或连接 GitHub 超时/失败原因（启动自动检查仍静默不打扰）。已安装 1.0.7 / 1.0.8 可通过启动更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
+当前版本为 **[1.0.10 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.10)**（`versionCode=13`）。本版本加固内置更新器（并发下载锁、下载 APK 签名证书校验、`github.com` 仓库路径白名单、改用 `AlertDialog` + `ProgressBar` 与 `Intent.ACTION_VIEW`），修复 JS Bridge 过载/超长请求静默无回调与定位竞态，并清理退役的 AES/RSA 协议代码。已安装 1.0.7 / 1.0.8 / 1.0.9 可通过启动更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
 
 目标：手机直接向小蚕查询；不需要电脑常驻或部署云服务器。**独立运行不是离线查询**，真实活动与地址搜索仍需联网。
 
@@ -8,7 +8,7 @@
 
 ## 安装与首次使用
 
-发布附件包括 `waimai-assistant-1.0.9.apk`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.0.9/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
+发布附件包括 `waimai-assistant-1.0.10.apk`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.0.10/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
 
 1. 将 APK 传到本人安卓手机，在文件管理器中打开；按系统提示仅为这次安装允许可信来源。不要关闭系统安全扫描。
 2. 要求 Android 8.0 / API 26 或更新版本，以及 Android System WebView / Chrome 105 或更新版本。APK 没有 CPU 架构限制，无原生 `.so`。
@@ -32,7 +32,7 @@
 - `UpdateManager.java` / `UpdateProvider.java`：读取 GitHub 最新 Release 的 `update.json`、APK 和发布说明，校验 SHA-256，并通过受限 `content://` URI 交给系统安装器。
 - `NetworkPolicy.java`：限制到已有只读 HTTPS 路径、RPC 方法；禁重定向，有连接/读取时限及体积上限，不允许任意代理。
 - `PhoneStore.java`：位置/结果使用应用私有目录原子文件；本人凭证使用 Android Keystore AES-GCM 加密；禁备份及设备迁移。凭证不能抵御已 root / 被攻陷的手机。
-- `ProtocolCrypto.java`：小蚕请求签名使用 MD5；历史加密交叉自检保留。手机凭证独立使用 Keystore AES-GCM，不使用历史协议加密。
+- `ProtocolCrypto.java`：仅保留小蚕请求签名所需的 MD5；退役的 AES/RSA 协议代码已移除。手机凭证独立使用 Keystore AES-GCM。
 
 ## 构建
 

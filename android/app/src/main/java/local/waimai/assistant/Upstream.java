@@ -16,7 +16,7 @@ final class Upstream {
    if(method.equals("POST")){byte[] bytes=body.getBytes(StandardCharsets.UTF_8);if(bytes.length>131072)throw new IOException("Request too large");c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}}
    int status=c.getResponseCode();InputStream source=status>=400?c.getErrorStream():c.getInputStream();ByteArrayOutputStream data=new ByteArrayOutputStream();
    if(source!=null)try(InputStream in=source){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(System.nanoTime()>deadline)throw new IOException("Total request timeout");if(data.size()+n>4*1024*1024)throw new IOException("Response too large");data.write(b,0,n);}}
-   JSONObject h=new JSONObject();String encryptKey=c.getHeaderField("encrypt-key");if(encryptKey!=null)h.put("encrypt-key",encryptKey);
+   JSONObject h=new JSONObject();
    return new JSONObject().put("status",status).put("headers",h).put("body",new String(data.toByteArray(),StandardCharsets.UTF_8));
   } finally {c.disconnect();}
  }

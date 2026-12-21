@@ -80,7 +80,15 @@ test('小蚕身份配置失败时安全停止，不尝试退役渠道',async t=>
  const {collectAll}=await import('../collector.mjs');const oldSilk=process.env.XC_SILK_ID,oldUser=process.env.XC_USER_ID;
  process.env.XC_SILK_ID='bad';delete process.env.XC_USER_ID;t.after(()=>{if(oldSilk===undefined)delete process.env.XC_SILK_ID;else process.env.XC_SILK_ID=oldSilk;if(oldUser===undefined)delete process.env.XC_USER_ID;else process.env.XC_USER_ID=oldUser;});
  const r=await collectAll(10,{location:{lat:30,lng:110,adcode:110101,city:'北京市'},log:()=>{},requestPage:async()=>({code:200,data:{data:[{id:'member-store',shopName:'联合采集测试店',shopPlatformType:3,overbearfoodList:[{id:'activity-1',takeawayPlatform:'meituan',surplusNumber:1}]}],hasMore:false}})});
- assert.equal(r.errors[0].source,'full');assert.ok(r.errors.some(e=>e.source==='ratio'));assert.equal(r.pagination.waimai,undefined);assert.equal(r.channelActivities,undefined);
+ assert.equal(r.errors[0].source,'full');assert.equal(r.errors[0].code,'XIAOCHAN_CONFIG_INVALID');assert.match(r.errors[0].message,/XC_SILK_ID/);assert.ok(r.errors.some(e=>e.source==='ratio'&&e.code==='XIAOCHAN_CONFIG_INVALID'));assert.equal(r.pagination.waimai,undefined);assert.equal(r.channelActivities,undefined);
+ const d=diagnosticSummary({errors:r.errors});assert.equal(d.errors[0].code,'XIAOCHAN_CONFIG_INVALID');
+});
+
+test('小蚕采集超时错误保留 XIAOCHAN_TIMEOUT 并通过诊断白名单',async()=>{
+ const {collectAll}=await import('../collector.mjs');
+ const r=await collectAll(10,{location:{lat:30,lng:110,adcode:110101,city:'北京市'},log:()=>{throw Object.assign(new Error('The operation timed out'),{name:'TimeoutError'});}});
+ assert.equal(r.errors[0].code,'XIAOCHAN_TIMEOUT');assert.match(r.errors[0].message,/超时/);
+ const d=diagnosticSummary({errors:r.errors});assert.equal(d.errors[0].code,'XIAOCHAN_TIMEOUT');
 });
 
 test('计算器：非有限及超安全精度金额不生成错误净支出，空活动返回 null',()=>{

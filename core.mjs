@@ -117,9 +117,9 @@ function identity() {
   const silk = getConfig('XC_SILK_ID') ?? '0';
   const user = getConfig('XC_USER_ID') ?? '0';
   for (const [name, value] of [['XC_SILK_ID', silk], ['XC_USER_ID', user]]) {
-    if (!/^(0|[1-9][0-9]{0,11})$/.test(value)) throw new Error(`${name} 必须是最多 12 位的本人数字 ID，不能是 token`);
+    if (!/^(0|[1-9][0-9]{0,11})$/.test(value)) throw Object.assign(new Error(`${name} 必须是最多 12 位的本人数字 ID，不能是 token`), { code: 'XIAOCHAN_CONFIG_INVALID' });
   }
-  if ((silk === '0') !== (user === '0')) throw new Error('新版身份字段须同时提供本人的 XC_SILK_ID 与 XC_USER_ID；单个编号不代表完整登录态');
+  if ((silk === '0') !== (user === '0')) throw Object.assign(new Error('新版身份字段须同时提供本人的 XC_SILK_ID 与 XC_USER_ID；单个编号不代表完整登录态'), { code: 'XIAOCHAN_CONFIG_INVALID' });
   return { silk, user, mode: silk === '0' ? 'anonymous' : 'own-identifiers-unverified' };
 }
 
@@ -196,7 +196,7 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
   if (!addr) {
     addr = await readLegacyLocation();
   }
-  if (!addr || !Number.isFinite(Number(addr.lat)) || !Number.isFinite(Number(addr.lng)) || !Number.isFinite(Number(addr.adcode))) throw new Error('旧项目没有有效的已选地址；请先在旧项目选地址，或通过 XC_CONFIG 指定相同格式配置');
+  if (!addr || !Number.isFinite(Number(addr.lat)) || !Number.isFinite(Number(addr.lng)) || !Number.isFinite(Number(addr.adcode))) throw Object.assign(new Error('旧项目没有有效的已选地址；请先在旧项目选地址，或通过 XC_CONFIG 指定相同格式配置'), { code: 'XIAOCHAN_CONFIG_INVALID' });
   const auth = identity();
   // 满返分页依赖会话上下文；逐请求更换会话会重新返回首批门店。
   const sessionId = randomUUID();

@@ -39,7 +39,7 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
   if(route==='/api/diagnostics'){if(!diagnostic)throw Error('尚无查询诊断，请先手动完成一次查询');return diagnosticSummary(diagnostic);}
   if(route==='/api/import-location')throw Error('手机不读取电脑旧配置，请搜索地址选点');
   if(route==='/api/location'){
-   if(busy)throw Error('正在查询，请稍后再修改位置');const next=validate(value),old=location,oldRecent=recentLocations;location=next;recentLocations=upsertRecentLocations(recentLocations,next);try{persist();}catch(error){location=old;recentLocations=oldRecent;throw error;}return state();
+   if(busy||locating)throw Error('正在查询或定位，请稍后再修改位置');const next=validate(value),old=location,oldRecent=recentLocations;location=next;recentLocations=upsertRecentLocations(recentLocations,next);try{persist();}catch(error){location=old;recentLocations=oldRecent;throw error;}return state();
   }
   if(route==='/api/location-recent-delete'){
    if(busy||locating)throw Error('正在查询或定位，请稍后再修改');

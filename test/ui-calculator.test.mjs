@@ -21,3 +21,12 @@ test('计算器界面：切换另一侧来源并返回时保留每份活动的�
 
 
 test('缺比例的选项仍标为比例返并显示待填写，不误标满返',async()=>{const source=await fs.readFile(new URL('../web/app.js',import.meta.url),'utf8');const rendered=runInNewContext(source.slice(source.indexOf('function calculatorMarkup'),source.indexOf('function bindCalculator'))+';calculatorMarkup(match,0)',{bestCombination,money:v=>typeof v==='number'?String(v):'待核对',inventoryText:()=> '名额未知',sourceName:()=> '小蚕',esc:v=>String(v),match:{full:{activities:[{minPay:30,rebate:20}]},ratio:{activities:[{ratioPercent:null,maxCashback:10}]}}});const option=rendered.split('data-field="ratio"')[1].split('</select>')[0];assert.match(option,/比例待填写/);assert.ok(!option.includes('满¥'));assert.match(option,/封顶¥10/);});
+
+test('固定返选项显示固定返金额而不显示满¥待核对，且错误文案不双重转义',async()=>{
+ const source=await fs.readFile(new URL('../web/app.js',import.meta.url),'utf8');
+ const rendered=runInNewContext(source.slice(source.indexOf('function calculatorMarkup'),source.indexOf('function bindCalculator'))+';calculatorMarkup(match,0)',{bestCombination,money:v=>typeof v==='number'?String(v):'待核对',inventoryText:()=>'名额未知',sourceName:()=>'小蚕',esc:v=>String(v),match:{full:{activities:[{rebateType:'fixed',minPay:null,rebate:12}]},ratio:{activities:[{ratioPercent:6,maxCashback:10}]}}});
+ const option=rendered.split('data-field="full"')[1].split('</select>')[0];
+ assert.match(option,/固定返¥12/);assert.ok(!option.includes('满¥待核对'));
+ const attemptLine=source.split('\n').find(line=>line.includes('const attemptText ='));
+ assert.ok(attemptLine);assert.doesNotMatch(attemptLine,/esc\(e\.upstream/);
+});

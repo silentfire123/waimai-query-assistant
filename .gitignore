@@ -9,6 +9,7 @@ node_modules/
 *.log
 *.tmp
 .impeccable/
+.scratch/
 
 android/build/
 android/local.properties

@@ -19,4 +19,11 @@ jobs:
       - run: node --check diagnostics.mjs
       - run: node --check location.mjs
       - run: node --check web/calculator.mjs
+      - run: node --check platform.mjs
+      - run: node --check diagnostic-core.mjs
+      - run: node --check scripts/prepare-android.mjs
+      - run: node --check android/mobile/api-engine.mjs
+      - run: node --check android/mobile/mobile-entry.mjs
+      - run: node --check android/mobile/platform.android.mjs
       - run: npm test
+      - run: npm run android:assets

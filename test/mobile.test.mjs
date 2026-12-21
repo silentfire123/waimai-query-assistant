@@ -39,9 +39,9 @@ test('手机：定位匹配期间不允许启动查询',async()=>{
  let release;const f=setup({search:()=>new Promise(resolve=>{release=()=>resolve([gpsCandidate]);})});await setLocation(f.app);
  const pending=f.app.request('/api/location-current',gps);await assert.rejects(query(f.app),/定位/);release();await pending;assert.equal(f.calls(),0);
 });
-test('手机：手动保存新位置后，迟到的定位匹配不能覆盖',async()=>{
+test('手机：定位匹配期间不允许手动保存新位置，定位完成后正常保存',async()=>{
  let release;const f=setup({search:()=>new Promise(resolve=>{release=()=>resolve([gpsCandidate]);})});await setLocation(f.app);
- const pending=f.app.request('/api/location-current',gps),chosen={...loc,label:'后来手选的位置'};await f.app.request('/api/location',chosen);release();await assert.rejects(pending,/变化/);assert.deepEqual(f.read().location,chosen);
+ const pending=f.app.request('/api/location-current',gps),chosen={...loc,label:'后来手选的位置'};await assert.rejects(f.app.request('/api/location',chosen),/定位/);release();const saved=await pending;assert.equal(saved.location.adcode,110101);assert.deepEqual(f.read().location,saved.location);
 });
 
 test('手机：原生定位等待期间用户已换位置，拒绝保存迟到坐标',async()=>{

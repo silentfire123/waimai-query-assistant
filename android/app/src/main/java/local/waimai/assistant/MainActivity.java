@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
  private static final String ORIGIN="https://appassets.androidplatform.net";
  private WebView web;private PhoneStore store;private final Handler main=new Handler(Looper.getMainLooper());
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
-  private boolean resolvingLocation;private String locationRequest,exportRequest,exportText;private LocationListener locationListener;private final Map<String,Boolean> inFlight=new ConcurrentHashMap<>();private boolean updateCheckStarted,pendingInstall;
+  private boolean resolvingLocation;private String locationRequest,exportRequest,exportText;private LocationListener locationListener;private final Map<String,Boolean> inFlight=new ConcurrentHashMap<>();private boolean updateCheckStarted,pendingInstall;private AlertDialog updateDialog;
  @Override public void onCreate(Bundle state){super.onCreate(state);store=new PhoneStore(this);
   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::handleBack);
   if(WebView.getCurrentWebViewPackage()==null){showFatal("未检测到 Android System WebView，请先在系统中安装或启用它。");return;}
@@ -42,9 +42,21 @@ public class MainActivity extends Activity {
   private void checkForUpdate(){if(updateCheckStarted)return;updateCheckStarted=true;UpdateManager.check(this,new UpdateManager.Callback(){@Override public void found(UpdateManager.UpdateInfo info){main.post(()->showUpdateDialog(info));}@Override public void upToDate(String currentVersion){}@Override public void failed(String message){}});}
   private void showUpdateDialog(UpdateManager.UpdateInfo info){if(isFinishing()||isDestroyed())return;TextView text=new TextView(this);text.setText("当前版本："+currentVersion()+"\n最新版本："+info.versionName+"\n\n"+info.notes);text.setTextSize(16);text.setTextColor(Color.rgb(35,45,40));text.setPadding(36,12,36,12);ScrollView scroll=new ScrollView(this);scroll.addView(text);new AlertDialog.Builder(this).setTitle("发现新版本 "+info.versionName).setView(scroll).setNegativeButton("暂不更新",null).setPositiveButton("立即更新",(dialog,which)->downloadUpdate(info)).show();}
   private String currentVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "未知";}}
-  private void downloadUpdate(UpdateManager.UpdateInfo info){ProgressDialog progress=ProgressDialog.show(this,"正在准备更新","正在下载并校验 APK…",true,false);UpdateManager.download(this,info,new UpdateManager.DownloadCallback(){@Override public void completed(File apk){main.post(()->{progress.dismiss();installOrRequestPermission(apk);});}@Override public void failed(String message){main.post(()->{progress.dismiss();new AlertDialog.Builder(MainActivity.this).setTitle("更新失败").setMessage(message).setPositiveButton("知道了",null).show();});}});}
+  private void dismissUpdateProgress(){if(updateDialog!=null){try{if(updateDialog.isShowing())updateDialog.dismiss();}catch(Exception ignored){}updateDialog=null;}}
+  private void downloadUpdate(UpdateManager.UpdateInfo info){
+   if(UpdateManager.isDownloading()){Toast.makeText(this,"正在下载更新，请稍候",Toast.LENGTH_SHORT).show();return;}
+   dismissUpdateProgress();
+   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.HORIZONTAL);box.setGravity(Gravity.CENTER_VERTICAL);int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,pad);
+   ProgressBar bar=new ProgressBar(this);box.addView(bar);
+   TextView msg=new TextView(this);msg.setText("正在下载并校验 APK…");msg.setPadding((int)(16*getResources().getDisplayMetrics().density),0,0,0);box.addView(msg);
+   updateDialog=new AlertDialog.Builder(this).setTitle("正在准备更新").setView(box).setCancelable(false).show();
+   UpdateManager.download(this,info,new UpdateManager.DownloadCallback(){
+    @Override public void completed(File apk){main.post(()->{if(isFinishing()||isDestroyed()){dismissUpdateProgress();return;}dismissUpdateProgress();installOrRequestPermission(apk);});}
+    @Override public void failed(String message){main.post(()->{if(isFinishing()||isDestroyed()){dismissUpdateProgress();return;}dismissUpdateProgress();new AlertDialog.Builder(MainActivity.this).setTitle("更新失败").setMessage(message).setPositiveButton("知道了",null).show();});}
+   });
+  }
   private void installOrRequestPermission(File apk){if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){pendingInstall=true;new AlertDialog.Builder(this).setTitle("需要安装权限").setMessage("请允许本应用安装已校验的新版本 APK。返回应用后会继续安装。").setNegativeButton("取消",(d,w)->pendingInstall=false).setPositiveButton("去设置",(d,w)->{try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));}}).show();return;}startInstall(apk);}
-  private void startInstall(File apk){if(apk==null||!apk.isFile()){new AlertDialog.Builder(this).setTitle("更新文件不存在").setMessage("请重新启动应用检查更新。").setPositiveButton("知道了",null).show();return;}pendingInstall=false;Uri uri=Uri.parse("content://"+UpdateProvider.AUTHORITY+"/apk");Intent intent=new Intent(Intent.ACTION_INSTALL_PACKAGE);intent.setDataAndType(uri,"application/vnd.android.package-archive");intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);try{startActivity(intent);}catch(Exception e){new AlertDialog.Builder(this).setTitle("无法打开安装器").setMessage("请在文件管理器中打开更新，或稍后重试。").setPositiveButton("知道了",null).show();}}
+  private void startInstall(File apk){if(apk==null||!apk.isFile()){new AlertDialog.Builder(this).setTitle("更新文件不存在").setMessage("请重新启动应用检查更新。").setPositiveButton("知道了",null).show();return;}pendingInstall=false;Uri uri=Uri.parse("content://"+UpdateProvider.AUTHORITY+"/apk");Intent intent=new Intent(Intent.ACTION_VIEW);intent.setDataAndType(uri,"application/vnd.android.package-archive");intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);try{startActivity(intent);}catch(Exception e){new AlertDialog.Builder(this).setTitle("无法打开安装器").setMessage("请在文件管理器中打开更新，或稍后重试。").setPositiveButton("知道了",null).show();}}
   @Override protected void onResume(){super.onResume();if(pendingInstall&&(Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls()))startInstall(UpdateManager.cachedApk(this));}
  private boolean trusted(Uri u){return "https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443);}
  private WebResourceResponse asset(Uri uri,String method){try{
@@ -62,7 +74,10 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String readState(){try{return store.readState();}catch(Exception e){return "{\"version\":-1}";}}
   @JavascriptInterface public String writeState(String text){try{store.writeState(text);return "";}catch(Exception e){return "无法保存手机数据，请检查剩余空间";}}
   @JavascriptInterface public void call(String id,String operation,String json){
-   if(id==null||!id.matches("[0-9]{1,12}")||json==null||json.length()>262144||inFlight.size()>=4||inFlight.putIfAbsent(id,true)!=null){return;}
+   if(id==null||!id.matches("[0-9]{1,12}")||inFlight.containsKey(id)){return;}
+   if(json==null||json.length()>262144){reply(id,null,"手机操作数据过大，请稍后重试");return;}
+   if(inFlight.size()>=4){reply(id,null,"当前手机操作较多，请稍后重试");return;}
+   if(inFlight.putIfAbsent(id,true)!=null){return;}
    main.post(()->{if(web==null||!Objects.equals(web.getUrl(),ORIGIN+"/")){reply(id,null,"页面来源不受信任");return;}
     try{JSONObject input=new JSONObject(json);
      if(operation.equals("settings")){settings(id);return;}
@@ -173,5 +188,5 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==12&&exportRequest!=null){String id=exportRequest,text=exportText;exportRequest=null;exportText=null;if(result!=RESULT_OK||intent==null||intent.getData()==null){reply(id,null,"已取消保存");return;}Uri uri=intent.getData();worker.execute(()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(text.getBytes(StandardCharsets.UTF_8));reply(id,true,null);}catch(Exception e){reply(id,null,"文件保存失败，请重新选择位置");}});}}
  @Override public void onBackPressed(){handleBack();}
  private void handleBack(){if(web==null){moveTaskToBack(true);return;}web.evaluateJavascript("(()=>{const f=document.getElementById('location-form');if(f&&!f.hidden){f.hidden=true;return true;}return false;})()",closed->{if("true".equals(closed))return;new AlertDialog.Builder(this).setMessage("返回桌面？进行中的查询可能被系统中断，已保存的结果保留。").setPositiveButton("返回桌面",(d,w)->moveTaskToBack(true)).setNegativeButton("留在应用",null).show();});}
- @Override protected void onDestroy(){finishLocation(null,"应用已关闭");worker.shutdownNow();if(web!=null){web.removeJavascriptInterface("AndroidNative");web.destroy();web=null;}super.onDestroy();}
+ @Override protected void onDestroy(){dismissUpdateProgress();finishLocation(null,"应用已关闭");worker.shutdownNow();if(web!=null){web.removeJavascriptInterface("AndroidNative");web.destroy();web=null;}super.onDestroy();}
 }

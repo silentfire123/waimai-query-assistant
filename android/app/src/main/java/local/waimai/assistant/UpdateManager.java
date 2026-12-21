@@ -2,13 +2,18 @@ package local.waimai.assistant;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.os.Build;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.HttpsURLConnection;
 
 final class UpdateManager {
@@ -17,6 +22,7 @@ final class UpdateManager {
  private static final String APK_PREFIX="waimai-assistant-";
  private static final int MAX_METADATA=2*1024*1024;
  private static final int MAX_APK=100*1024*1024;
+ private static final AtomicBoolean downloading=new AtomicBoolean(false);
 
  interface Callback { void found(UpdateInfo info); void upToDate(String currentVersion); void failed(String message); }
  interface DownloadCallback { void completed(File apk); void failed(String message); }
@@ -47,7 +53,10 @@ final class UpdateManager {
   },"waimai-update-check").start();
  }
 
+ static boolean isDownloading(){return downloading.get();}
+
  static void download(Context context,UpdateInfo info,DownloadCallback callback){
+  if(!downloading.compareAndSet(false,true)){callback.failed("正在下载更新，请稍候");return;}
   new Thread(()->{
    File part=new File(context.getCacheDir(),"waimai-update.apk.part");
    File target=new File(context.getCacheDir(),"waimai-update.apk");
@@ -55,11 +64,40 @@ final class UpdateManager {
     if(part.exists()&&!part.delete())throw new IOException("无法清理临时更新文件");
     String digest=downloadFile(info.downloadUrl,part);
     if(!info.sha256.equalsIgnoreCase(digest))throw new IOException("APK 校验失败");
+    verifyApkSignature(context,part);
     if(target.exists()&&!target.delete())throw new IOException("无法替换旧更新文件");
     if(!part.renameTo(target))throw new IOException("无法保存更新文件");
     callback.completed(target);
    }catch(Exception e){if(part.exists())part.delete();callback.failed(e.getMessage()==null?"更新下载失败":e.getMessage());}
+   finally{downloading.set(false);}
   },"waimai-update-download").start();
+ }
+
+ @SuppressWarnings("deprecation")
+ private static void verifyApkSignature(Context context,File apk)throws Exception{
+  PackageManager pm=context.getPackageManager();
+  int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+  PackageInfo installed=pm.getPackageInfo(context.getPackageName(),flags);
+  PackageInfo downloaded=pm.getPackageArchiveInfo(apk.getAbsolutePath(),flags);
+  Set<String> current=signingDigests(installed);
+  Set<String> incoming=signingDigests(downloaded);
+  if(current.isEmpty()||!current.equals(incoming))throw new IOException("APK 签名与当前安装版本不一致");
+ }
+
+ @SuppressWarnings("deprecation")
+ private static Set<String> signingDigests(PackageInfo info)throws Exception{
+  Set<String> out=new HashSet<>();
+  if(info==null)return out;
+  Signature[] sigs;
+  if(Build.VERSION.SDK_INT>=28&&info.signingInfo!=null){
+   sigs=info.signingInfo.hasMultipleSigners()?info.signingInfo.getApkContentsSigners():info.signingInfo.getSigningCertificateHistory();
+  }else{
+   sigs=info.signatures;
+  }
+  if(sigs==null)return out;
+  MessageDigest md=MessageDigest.getInstance("SHA-256");
+  for(Signature s:sigs){if(s!=null)out.add(hex(md.digest(s.toByteArray())));}
+  return out;
  }
 
  static File cachedApk(Context context){
@@ -67,15 +105,19 @@ final class UpdateManager {
   return file.isFile()&&file.length()>0?file:null;
  }
 
- private static UpdateInfo buildUpdateInfo(String version,JSONObject manifest){
-  String apkName=manifest.optString("apkName",APK_PREFIX+version+".apk").trim();
+ static UpdateInfo buildUpdateInfo(String version,JSONObject manifest){
+  return buildUpdateInfo(version,manifest.optString("apkName",APK_PREFIX+version+".apk"),manifest.optString("sha256",null),manifest.optString("title",""),manifest.optString("notes",""));
+ }
+
+ static UpdateInfo buildUpdateInfo(String version,String rawApkName,String rawSha,String rawTitle,String rawNotes){
+  String apkName=(rawApkName==null?APK_PREFIX+version+".apk":rawApkName).trim();
   if(!apkName.matches("waimai-assistant-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk")||!apkName.equals(APK_PREFIX+version+".apk"))return null;
-  String sha=normalizeDigest(manifest.optString("sha256",null));
+  String sha=normalizeDigest(rawSha);
   if(sha==null)return null;
   String url="https://github.com/"+REPOSITORY+"/releases/latest/download/"+apkName;
-  String title=manifest.optString("title","").trim();
+  String title=(rawTitle==null?"":rawTitle).trim();
   if(title.isEmpty())title="版本 "+version;
-  String notes=manifest.optString("notes","").trim();
+  String notes=(rawNotes==null?"":rawNotes).trim();
   if(notes.isEmpty())notes="本次发布未提供更新说明。";
   if(notes.length()>8000)notes=notes.substring(0,8000)+"\n…";
   return new UpdateInfo(version,title,notes,url,sha,apkName);
@@ -127,7 +169,7 @@ final class UpdateManager {
   return hex(digest.digest());
  }
 
- private static String normalizeDigest(String value){
+ static String normalizeDigest(String value){
   if(value==null)return null;String text=value.trim().toLowerCase(Locale.ROOT);if(text.startsWith("sha256:"))text=text.substring(7);return text.matches("[0-9a-f]{64}")?text:null;
  }
 
@@ -135,12 +177,12 @@ final class UpdateManager {
   if(value==null)return null;String text=value.trim();if(text.startsWith("v")||text.startsWith("V"))text=text.substring(1);return text.matches("[0-9]+\\.[0-9]+\\.[0-9]+")?text:null;
  }
 
- private static int compareVersions(String left,String right){
+ static int compareVersions(String left,String right){
   String a=normalizeVersion(left),b=normalizeVersion(right);if(a==null||b==null)return 0;String[] x=a.split("\\."),y=b.split("\\.");for(int i=0;i<3;i++){int n=Integer.parseInt(x[i]),m=Integer.parseInt(y[i]);if(n!=m)return n<m?-1:1;}return 0;
  }
 
  static boolean allowedDownloadUrl(String value){
-  try{URL url=new URL(value);String host=url.getHost();boolean cdn=host.equalsIgnoreCase("objects.githubusercontent.com")||host.equalsIgnoreCase("release-assets.githubusercontent.com")||host.equalsIgnoreCase("github-releases.githubusercontent.com");return "https".equalsIgnoreCase(url.getProtocol())&&(host.equalsIgnoreCase("github.com")||cdn)&&url.getUserInfo()==null&&(url.getPort()==-1||url.getPort()==443)&&(cdn||url.getQuery()==null)&&url.getRef()==null;}catch(Exception e){return false;}
+  try{URL url=new URL(value);String host=url.getHost(),path=url.getPath();boolean github=host.equalsIgnoreCase("github.com")&&path!=null&&path.startsWith("/"+REPOSITORY+"/releases/");boolean cdn=host.equalsIgnoreCase("objects.githubusercontent.com")||host.equalsIgnoreCase("release-assets.githubusercontent.com")||host.equalsIgnoreCase("github-releases.githubusercontent.com");return "https".equalsIgnoreCase(url.getProtocol())&&(github||cdn)&&url.getUserInfo()==null&&(url.getPort()==-1||url.getPort()==443)&&(cdn||url.getQuery()==null)&&url.getRef()==null;}catch(Exception e){return false;}
  }
 
  private static String hex(byte[] bytes){StringBuilder out=new StringBuilder(bytes.length*2);for(byte b:bytes)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}
