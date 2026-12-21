@@ -135,14 +135,37 @@ function render() {
   $('attempt').setAttribute('role', partialAttempt ? 'status' : 'alert');
   $('attempt').hidden = !errors.length && !attempt?.persistenceError || !!demo;
   const attemptStats = attempt?.pagination ? Object.entries(attempt.pagination).map(([kind,s])=>`${({full:'小蚕满返',ratio:'小蚕比例返'})[kind] || kind}：计划最多 ${s.plannedPages} 页 / 实际请求 ${s.requests} 次 / 有效门店 ${s.stores} 家 / ${s.partial?'部分样本':'上游已结束'} / 停止：${({waf:'上游拦截',auth_required:'要求登录或身份校验',error:'请求失败',page_limit:'达到上限，非全量',empty_page:'空页',upstream_end:'上游明确结束',no_progress:'无新增',missing_cursor:'缺少游标',short_page:'不足一页'})[s.stopReason] || s.stopReason}`).join('；') : '';
-  const attemptText = errors.map(e => `${({full:'小蚕实付满返', ratio:'小蚕比例返', query:'查询'})[e.source] || e.source}：${e.message}${e.upstreamCode ? `（上游业务码 ${e.upstreamCode}）` : ''}${e.upstreamMessage ? `：${e.upstreamMessage}` : ''}`).join('；') + (attempt?.persistenceError ? '；' + attempt.persistenceError : '') + (errors.length && state.report && attempt?.generatedAt !== state.report.generatedAt ? '。未覆盖上次结果，以下仍为历史名单。' : '');
+  const formatAttemptError = e => `${({full:'小蚕实付满返', ratio:'小蚕比例返', query:'查询'})[e.source] || e.source}：${e.message}${e.upstreamCode ? `（上游业务码 ${e.upstreamCode}）` : ''}${e.upstreamMessage ? `：${e.upstreamMessage}` : ''}`;
+  const keptHistory = errors.length && state.report && attempt?.generatedAt !== state.report.generatedAt;
+  const attemptText = errors.map(formatAttemptError).join('；') + (attempt?.persistenceError ? '；' + attempt.persistenceError : '') + (keptHistory ? '。未覆盖上次结果，以下仍为历史名单。' : '');
+  const fullAttemptDetail = [attemptText, attemptStats].filter(Boolean).join(' ');
+  const isWafBlocked = !partialAttempt && (errors.some(e => e.code === 'UPSTREAM_WAF' || e.code === 'SKIPPED_UPSTREAM_WAF') || Object.values(attempt?.pagination || {}).some(s => s?.stopReason === 'waf'));
+  let liveVpn = false;
+  try { liveVpn = Boolean(globalThis.mobileApp?.isVpnActive?.()); } catch {}
+  const recordedVpn = Boolean(attempt?.vpnActive);
+  const primaryErrors = errors.filter(e => !String(e.code || '').startsWith('SKIPPED_'));
+  let criticalSummary = '';
+  if (!partialAttempt && (errors.length || attempt?.persistenceError)) {
+    if (isWafBlocked) {
+      const wafHint = liveVpn
+        ? '检测到当前已开启 VPN，小蚕接口被上游 WAF 拦截（HTTP 403）。请关闭 VPN，或将 gw.xiaocantech.com 设为直连后重新查询。'
+        : recordedVpn
+          ? '检测到本次查询时已开启 VPN，小蚕接口被上游 WAF 拦截（HTTP 403）。请确认已关闭 VPN 或将 gw.xiaocantech.com 设为直连后重新查询。'
+          : '小蚕接口被上游 WAF 拦截（HTTP 403）。如开启了 VPN 或代理，请先关闭（或将 gw.xiaocantech.com 设为直连）后重新查询。';
+      criticalSummary = wafHint + (attempt?.persistenceError ? ' ' + attempt.persistenceError : '') + (keptHistory ? ' 未覆盖上次结果，以下仍为历史名单。' : '');
+    } else {
+      const shownErrors = (primaryErrors.length ? primaryErrors : errors).map(formatAttemptError).join('；');
+      criticalSummary = shownErrors + (attempt?.persistenceError ? (shownErrors ? '；' : '') + attempt.persistenceError : '') + (keptHistory ? '。未覆盖上次结果，以下仍为历史名单。' : '');
+    }
+  }
+  const hasExtraDetails = !partialAttempt && Boolean(fullAttemptDetail) && (Boolean(attemptStats) || isWafBlocked || primaryErrors.length !== errors.length);
   const attemptKey = attempt?.context?.queryId ?? attempt?.generatedAt;
   if (attemptNoticeKey !== attemptKey) { $('attempt-details').open = false; attemptNoticeKey = attemptKey; }
-  $('attempt-summary').textContent = '部分活动查询失败，名单可能不完整';
-  $('attempt-details').hidden = !partialAttempt;
-  $('attempt-detail').textContent = partialAttempt ? [attemptText,attemptStats].filter(Boolean).join(' ') : '';
+  $('attempt-summary').textContent = partialAttempt ? '部分活动查询失败，名单可能不完整' : '查看错误详情与请求统计';
+  $('attempt-details').hidden = partialAttempt ? false : !hasExtraDetails;
+  $('attempt-detail').textContent = (partialAttempt || hasExtraDetails) ? fullAttemptDetail : '';
   $('attempt-critical').hidden = !!partialAttempt;
-  $('attempt-critical').textContent = partialAttempt ? '' : [attemptText,attemptStats].filter(Boolean).join(' ');
+  $('attempt-critical').textContent = partialAttempt ? '' : criticalSummary;
   $('query-id').textContent=state.attempt?.context?.queryId ? '查询编号 '+state.attempt.context.queryId+' · 代码版本 '+(state.codeVersion??'未知') : '代码版本 '+(state.codeVersion??'未知');
   const counts = report?.counts;
   $('query-summary').hidden=!report;
@@ -357,6 +380,11 @@ if ($('back-to-top')) {
 if (typeof globalThis.addEventListener === 'function') {
  globalThis.addEventListener('scroll', updateBackToTop, { passive: true });
  updateBackToTop();
+}
+if (typeof document?.addEventListener === 'function') {
+ document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state && !demo) render();
+ });
 }
 
 async function copyTextToClipboard(text) {

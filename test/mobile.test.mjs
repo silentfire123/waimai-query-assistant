@@ -82,3 +82,22 @@ test('手机默认20页，可选10/20；两类小蚕计划与失败统计独立�
  await app.request('/api/query',{locationKey:(await value()).locationKey});await done(app);assert.equal(received,20);const prior=(await value()).report;
  blocked=true;await app.request('/api/query',{locationKey:(await value()).locationKey});await done(app);assert.deepEqual((await value()).report,prior);assert.deepEqual((await value()).attempt.pagination,pagination);assert.deepEqual((await createMobileApp(deps).request('/api/state')).attempt.pagination,pagination);
 });
+
+test('手机：查询时记录 VPN 检测状态，异常降级为 false 且原生桥接契约完整',async()=>{
+ const wafResult={source:'live',full:[],ratio:[],errors:[{source:'full',code:'UPSTREAM_WAF',message:'HTTP 403：被上游 WAF 拦截'}],coverage:[],pagination:{full:{plannedPages:20,requests:1,stores:0,stopReason:'waf',partial:true}}};
+ const withVpn=setup({collect:async()=>wafResult,cooldownMs:0,isVpnActive:()=>true});
+ await setLocation(withVpn.app);await query(withVpn.app);await done(withVpn.app);
+ assert.equal((await withVpn.app.request('/api/state')).attempt.vpnActive,true);
+
+ const throwingVpn=setup({collect:async()=>wafResult,cooldownMs:0,isVpnActive:()=>{throw Error('boom');}});
+ await setLocation(throwingVpn.app);await query(throwingVpn.app);await done(throwingVpn.app);
+ assert.equal((await throwingVpn.app.request('/api/state')).attempt.vpnActive,undefined);
+
+ const manifest=await fs.readFile(new URL('../android/app/src/main/AndroidManifest.xml',import.meta.url),'utf8');
+ const mainJava=await fs.readFile(new URL('../android/app/src/main/java/local/waimai/assistant/MainActivity.java',import.meta.url),'utf8');
+ const platformJs=await fs.readFile(new URL('../android/mobile/platform.android.mjs',import.meta.url),'utf8');
+ assert.match(manifest,/ACCESS_NETWORK_STATE/);
+ assert.match(mainJava,/isVpnActive\(\)/);
+ assert.match(mainJava,/TRANSPORT_VPN/);
+ assert.match(platformJs,/export const isVpnActive/);
+});

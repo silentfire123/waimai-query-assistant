@@ -1,6 +1,6 @@
 # 安卓独立版（自用测试版）
 
-当前版本为 **[1.0.10 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.10)**（`versionCode=13`）。本版本加固内置更新器（并发下载锁、下载 APK 签名证书校验、`github.com` 仓库路径白名单、改用 `AlertDialog` + `ProgressBar` 与 `Intent.ACTION_VIEW`），修复 JS Bridge 过载/超长请求静默无回调与定位竞态，并清理退役的 AES/RSA 协议代码。已安装 1.0.7 / 1.0.8 / 1.0.9 可通过启动更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
+当前版本为 **[1.0.11 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.11)**（`versionCode=14`）。本版本新增安卓只读 VPN 状态检测（`ACCESS_NETWORK_STATE` + `TRANSPORT_VPN`，不修改系统网络），遇到小蚕上游 WAF 403 拦截时直接给出关闭 VPN 或将 `gw.xiaocantech.com` 设为直连的提示，并将冗长的错误明细与分页统计默认收进可展开区域。已安装 1.0.7 / 1.0.8 / 1.0.9 / 1.0.10 可通过内置更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
 
 目标：手机直接向小蚕查询；不需要电脑常驻或部署云服务器。**独立运行不是离线查询**，真实活动与地址搜索仍需联网。
 
@@ -8,7 +8,7 @@
 
 ## 安装与首次使用
 
-发布附件包括 `waimai-assistant-1.0.10.apk`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.0.10/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
+发布附件包括 `waimai-assistant-1.0.11.apk`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.0.11/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
 
 1. 将 APK 传到本人安卓手机，在文件管理器中打开；按系统提示仅为这次安装允许可信来源。不要关闭系统安全扫描。
 2. 要求 Android 8.0 / API 26 或更新版本，以及 Android System WebView / Chrome 105 或更新版本。APK 没有 CPU 架构限制，无原生 `.so`。

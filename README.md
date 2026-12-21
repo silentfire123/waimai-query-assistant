@@ -6,9 +6,9 @@
 
 ## 当前版本
 
-**[1.0.10 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.10)（`versionCode=13`）**为稳定性与安全加固版本：安卓内置更新器新增并发下载锁、APK 签名证书一致性校验、收紧 `github.com` 路径白名单，并替换已弃用的 `ProgressDialog` 与 `ACTION_INSTALL_PACKAGE`；修复 JS Bridge 过载/超长请求静默无回调、定位进行中手动改位置竞态、`collector.mjs` 错误码丢失、计算器固定返选项显示及错误文案双重转义，并清理退役的 AES/RSA 死代码。构建与合成测试不等于真机安装验收。
+**[1.0.11 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.0.11)（`versionCode=14`）**优化了小蚕 403 WAF 拦截报错提示：安卓端新增只读 VPN 状态检测（需普通权限 `ACCESS_NETWORK_STATE`，不修改系统网络），遇到上游 WAF 拦截时直接区分「当前开着 VPN / 查询时开着 VPN / 常规代理」给出关闭或将 `gw.xiaocantech.com` 设为直连的指引，切回前台自动刷新状态；同时将冗长的错误细节与两类分页统计收进默认折叠的「查看错误详情与请求统计」区域，保留历史名单提示与完整排查信息。构建与合成测试不等于真机安装验收。
 
-在 Release 的 Assets 下载 `waimai-assistant-1.0.10.apk`。`SHA256SUMS.txt` 用于校验安装包，`update.json` 供 App 检查更新，手动安装时不需要下载它。**已安装 1.0.7 / 1.0.8 / 1.0.9 的设备可在启动时通过内置更新升级（需可访问 GitHub 的网络）；从 1.0.6 或更早版本升级需手动覆盖安装**；沿用原测试签名，不要先卸载或清除应用数据。
+在 Release 的 Assets 下载 `waimai-assistant-1.0.11.apk`。`SHA256SUMS.txt` 用于校验安装包，`update.json` 供 App 检查更新，手动安装时不需要下载它。**已安装 1.0.7 / 1.0.8 / 1.0.9 / 1.0.10 的设备可在启动时或「手机设置 → 检查更新」升级（需可访问 GitHub 的网络）；从 1.0.6 或更早版本升级需手动覆盖安装**；沿用原测试签名，不要先卸载或清除应用数据。
 
 App 启动时会后台检查更新，只有发现新版本才弹窗显示升级说明。选择「立即更新」会下载并校验 APK，再由 Android 系统确认安装；选择「暂不更新」则下次启动时再检查。更新检查失败不影响正常查询。安装与构建见 [安卓说明](android/README.md)，发布所需附件见 [更新发布指南](docs/android-updater.md)。
 

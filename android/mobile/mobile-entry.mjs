@@ -1,8 +1,9 @@
 import {createMobileApp} from './api-engine.mjs';
-import {storage,randomUUID,nativeCall} from './platform.mjs';
+import {storage,randomUUID,nativeCall,isVpnActive} from './platform.mjs';
 import {codeVersion} from './version.mjs';
 try {
- globalThis.mobileApp=createMobileApp({storage,uuid:randomUUID,codeVersion});
+ globalThis.mobileApp=createMobileApp({storage,uuid:randomUUID,codeVersion,isVpnActive});
+ globalThis.mobileApp.isVpnActive=isVpnActive;
  globalThis.mobileApp.locate=()=>nativeCall('locate');
  globalThis.mobileApp.exportDiagnostic=data=>nativeCall('export',{data});
  globalThis.mobileApp.copyText=text=>nativeCall('copy',{text});

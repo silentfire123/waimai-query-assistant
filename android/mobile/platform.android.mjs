@@ -8,6 +8,7 @@ export function nativeCall(operation,value={}) {
 export const md5=value=>native.md5(String(value));
 export const randomUUID=()=>native.uuid();
 export const getConfig=key=>JSON.parse(native.config())[key];
+export const isVpnActive=()=>{try{return typeof native?.isVpnActive==='function'&&Boolean(native.isVpnActive());}catch{return false;}};
 export const storage={read:()=>JSON.parse(native.readState()),write:value=>{const error=native.writeState(JSON.stringify(value));if(error)throw Error(error);}};
 export async function readLegacyLocation(){throw Error('手机不读取电脑旧配置，请搜索地址或手动设置位置');}
 export async function readResourceJson(name){if(!['cities.json','demo-input.json'].includes(name))throw Error('未知资源');const r=await globalThis.fetch('/'+name);if(!r.ok)throw Error('手机内置资源读取失败');return r.json();}

@@ -5,12 +5,13 @@ import {readResourceJson} from '../../platform.mjs';
 import {diagnosticSummary} from '../../diagnostic-core.mjs';
 
 // Same caller-facing routes as the desktop UI, but no HTTP server, port, or cloud.
-export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,search=searchLocations,clock=Date.now,cooldownMs=10000}) {
+export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,search=searchLocations,clock=Date.now,cooldownMs=10000,isVpnActive=()=>false}) {
  let saved=storage.read()??{};
  if(saved.version!=null&&saved.version!==1)throw Error('手机缓存版本不兼容，请先备份或清除应用数据');
  let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),snapshot=saved.snapshot??{report:null,attempt:null},diagnostic=saved.diagnostic??null;
  let locating=false,busy=false,progress='',nextAllowedAt=Number(saved.nextAllowedAt)||0,locationNextAt=0;
  const keyOf=loc=>loc?JSON.stringify([loc.lat,loc.lng,loc.adcode]):null;
+ const checkVpn=()=>{try{return Boolean(isVpnActive());}catch{return false;}};
  const persist=()=>storage.write({version:1,location,recentLocations,snapshot,diagnostic,nextAllowedAt});
  if(snapshot.attempt?.status==='running'){snapshot={...snapshot,attempt:{...snapshot.attempt,status:'blocked',errors:[{source:'query',message:'上次查询被系统中断，请在前台手动重试；已保存的结果保留'}]}};nextAllowedAt=clock()+cooldownMs;persist();}
  const state=()=>structuredClone({codeVersion,location,locationKey:keyOf(location),recentLocations:recentLocations.map(item=>({...item,locationKey:keyOf(item)})),...projectXiaochanSnapshot(snapshot),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
@@ -24,9 +25,9 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
   if(typeof value.city==='string'&&value.city.trim()&&value.city.trim().length<=40)result.city=value.city.trim();return result;
  }
  async function run(pages,context,chosen){
-  const started=clock();let data={};
-  try{data=await collect(pages,{location:chosen,log:message=>{progress=message;}});const report={...buildReport(data),context};snapshot.attempt={status:report.status,generatedAt:report.generatedAt,context,errors:report.errors,pagination:report.pagination};if(report.status!=='blocked')snapshot.report=report;}
-  catch{snapshot.attempt={status:'blocked',generatedAt:new Date(clock()).toISOString(),context,errors:[{source:'query',message:'本轮查询失败，请检查网络、位置或手机凭证设置；上次名单保留'}]};}
+  const started=clock();let data={};let vpnActive=checkVpn();
+  try{data=await collect(pages,{location:chosen,log:message=>{progress=message;}});vpnActive=vpnActive||checkVpn();const report={...buildReport(data),context};snapshot.attempt={status:report.status,generatedAt:report.generatedAt,context,errors:report.errors,pagination:report.pagination,...(vpnActive?{vpnActive:true}:{})};if(report.status!=='blocked')snapshot.report=report;}
+  catch{vpnActive=vpnActive||checkVpn();snapshot.attempt={status:'blocked',generatedAt:new Date(clock()).toISOString(),context,errors:[{source:'query',message:'本轮查询失败，请检查网络、位置或手机凭证设置；上次名单保留'}],...(vpnActive?{vpnActive:true}:{})};}
   finally{
    diagnostic=diagnosticSummary({...data,config:{hasAmapKey:false,publicMode:false},queryId:context.queryId,codeVersion,pages,durationMs:clock()-started,status:snapshot.attempt.status,errors:snapshot.attempt.errors});
    busy=false;progress='';nextAllowedAt=clock()+cooldownMs;

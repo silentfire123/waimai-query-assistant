@@ -6,6 +6,9 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.location.*;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
@@ -73,6 +76,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String config(){try{return store.publicConfig().toString();}catch(Exception e){return "{}";}}
   @JavascriptInterface public String readState(){try{return store.readState();}catch(Exception e){return "{\"version\":-1}";}}
   @JavascriptInterface public String writeState(String text){try{store.writeState(text);return "";}catch(Exception e){return "无法保存手机数据，请检查剩余空间";}}
+  @JavascriptInterface public boolean isVpnActive(){try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);if(cm==null)return false;Network active=cm.getActiveNetwork();NetworkCapabilities caps=active==null?null:cm.getNetworkCapabilities(active);return caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);}catch(Exception e){return false;}}
   @JavascriptInterface public void call(String id,String operation,String json){
    if(id==null||!id.matches("[0-9]{1,12}")||inFlight.containsKey(id)){return;}
    if(json==null||json.length()>262144){reply(id,null,"手机操作数据过大，请稍后重试");return;}

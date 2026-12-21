@@ -465,6 +465,7 @@
 
 /* 提示保留风险摘要；原生 details 提供键盘操作和展开状态。 */
 .notice summary{cursor:pointer;display:list-item;overflow-wrap:anywhere}
+.notice #attempt-critical:not([hidden])+#attempt-details{margin-top:10px;padding-top:10px;border-top:1px dashed rgba(158,52,45,.28)}
 .notice summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:2px}
 .notice-detail{margin-top:12px;overflow-wrap:anywhere}
 .disclosure-toggle{white-space:nowrap;font-size:12px;margin-left:8px;text-decoration:underline;text-underline-offset:3px}

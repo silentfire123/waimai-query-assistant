@@ -8,7 +8,7 @@ import {calculate,bestCombination} from '../web/calculator.mjs';
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 const candidate={label:'合成测试点',lat:39.9103,lng:116.4038,adcode:110101,city:'北京市'};
 const gps={lat:39.908823,lng:116.39747,address:'合成测试路',city:'北京市'};
-async function page({locate=async()=>gps,search=async()=>[candidate],stored={},write=()=>{},collect=async()=>{throw Error('Unexpected query');},desktop=false,initialStateDelay=Promise.resolve()}={}){
+async function page({locate=async()=>gps,search=async()=>[candidate],stored={},write=()=>{},collect=async()=>{throw Error('Unexpected query');},desktop=false,initialStateDelay=Promise.resolve(),isVpnActive=()=>false}={}){
  let now=10000,saved=structuredClone(stored),searches=0,queries=0;const timers=[];
  const elements=new Map();
  class Element {
@@ -33,7 +33,7 @@ async function page({locate=async()=>gps,search=async()=>[candidate],stored={},w
  const storage={read:()=>structuredClone(saved),write:v=>{write(v);saved=structuredClone(v);}};
  const engine=options=>createMobileApp({...options,clock:()=>now,search:async keyword=>{searches++;return search(keyword);},collect:async()=>{queries++;return collect();}});
  class FakeDate extends Date {static now(){return now;}}
- const context=vm.createContext({document,createMobileApp:engine,storage,randomUUID:()=> 'synthetic-id',codeVersion:'test',getConfig:()=>false,nativeCall:operation=>operation==='locate'?locate():Promise.reject(Error('Unexpected native operation')),calculate,bestCombination,Date:FakeDate,structuredClone,setInterval:fn=>{timers.push(fn);},setTimeout,clearTimeout,FormData:class {constructor(value){this.value=value;}[Symbol.iterator](){return Object.entries(this.value.elements).map(([k,v])=>[k,v.value])[Symbol.iterator]();}}});
+ const context=vm.createContext({document,createMobileApp:engine,storage,randomUUID:()=> 'synthetic-id',codeVersion:'test',getConfig:()=>false,isVpnActive,nativeCall:operation=>operation==='locate'?locate():Promise.reject(Error('Unexpected native operation')),calculate,bestCombination,Date:FakeDate,structuredClone,setInterval:fn=>{timers.push(fn);},setTimeout,clearTimeout,FormData:class {constructor(value){this.value=value;}[Symbol.iterator](){return Object.entries(this.value.elements).map(([k,v])=>[k,v.value])[Symbol.iterator]();}}});
  const source=await fs.readFile(new URL('../web/app.js',import.meta.url),'utf8');
  context.loadPage=()=>vm.runInContext(source.split(String.fromCharCode(10)).filter(line=>!line.startsWith('import ')).join(String.fromCharCode(10)),context);
  const entry=await fs.readFile(new URL('../android/mobile/mobile-entry.mjs',import.meta.url),'utf8');
@@ -164,7 +164,38 @@ test('结果提示：新查询进行中展开绿色提示，完成后同次查�
  assert.equal(p.element('scope-note').open,true,'同次查询完成不能再次重置用户已展开的提示');
 });
 
-test('完全失败的本次统计直接可见且不混为旧结果统计，保留历史位置提示',async()=>{
+test('完全失败的本次统计默认折叠在详情区且不混为旧结果统计，保留历史位置提示',async()=>{
  const stored=partialSnapshot();stored.snapshot.attempt.status='blocked';stored.snapshot.attempt.generatedAt='2026-11-07T00:01:00.000Z';stored.snapshot.attempt.pagination={full:{plannedPages:20,requests:1,stores:0,partial:true,stopReason:'auth_required'},ratio:{plannedPages:20,requests:0,stores:0,partial:true,stopReason:'auth_required'}};
- const p=await page({stored});assert.equal(p.element('attempt-critical').hidden,false);const text=p.element('attempt-critical').textContent;assert.match(text,/计划最多 20 页 \/ 实际请求 0 次/);assert.ok(!text.includes('歪麦'));assert.match(text,/要求登录/);assert.match(text,/历史名单/);assert.match(p.element('scope-summary').textContent,/历史结果/);
+ const p=await page({stored});assert.equal(p.element('attempt-critical').hidden,false);const headline=p.element('attempt-critical').textContent;assert.ok(!headline.includes('计划最多 20 页'));assert.match(headline,/鉴权失败/);assert.match(headline,/历史名单/);assert.equal(p.element('attempt-details').hidden,false);assert.equal(p.element('attempt-details').open,false);assert.match(p.element('attempt-summary').textContent,/错误详情与请求统计/);const detail=p.element('attempt-detail').textContent;assert.match(detail,/计划最多 20 页 \/ 实际请求 0 次/);assert.ok(!detail.includes('歪麦'));assert.match(detail,/要求登录/);assert.match(detail,/历史名单/);assert.match(p.element('scope-summary').textContent,/历史结果/);
+});
+
+test('WAF 403 提示：检测到当前开启 VPN 时给出明确关闭/直连引导，冗长统计默认收起',async()=>{
+ const stored=partialSnapshot();
+ stored.snapshot.attempt={status:'blocked',generatedAt:'2026-12-21T02:59:00.000Z',context:{queryId:'waf-1',locationLabel:'合成位置',pages:20},vpnActive:true,errors:[{source:'full',code:'UPSTREAM_WAF',httpStatus:403,message:'HTTP 403：被上游 WAF 拦截；未获取到活动数据，已停止本轮网关请求'},{source:'ratio',code:'SKIPPED_UPSTREAM_WAF',message:'未请求：共享网关已拦截或要求身份校验，本轮停止，不代表比例返名单为空'}],pagination:{full:{plannedPages:20,requests:1,stores:0,partial:true,stopReason:'waf'},ratio:{plannedPages:20,requests:0,stores:0,partial:true,stopReason:'waf'}}};
+ const p=await page({stored,isVpnActive:()=>true});
+ const headline=p.element('attempt-critical').textContent;
+ assert.equal(p.element('attempt-critical').hidden,false);
+ assert.match(headline,/检测到当前已开启 VPN/);
+ assert.match(headline,/gw\.xiaocantech\.com/);
+ assert.match(headline,/历史名单/);
+ assert.ok(!headline.includes('计划最多 20 页'));
+ assert.equal(p.element('attempt-details').hidden,false);
+ assert.equal(p.element('attempt-details').open,false);
+ assert.match(p.element('attempt-summary').textContent,/错误详情与请求统计/);
+ assert.match(p.element('attempt-detail').textContent,/计划最多 20 页 \/ 实际请求 1 次/);
+ assert.match(p.element('attempt-detail').textContent,/比例返/);
+});
+
+test('WAF 403 提示：查询时开着 VPN 但目前已关闭、以及桌面端无 VPN 均给出对应提醒',async()=>{
+ const base=partialSnapshot();
+ base.snapshot.attempt={status:'blocked',generatedAt:'2026-12-21T02:59:00.000Z',context:{queryId:'waf-2',locationLabel:'合成位置',pages:20},vpnActive:true,errors:[{source:'full',code:'UPSTREAM_WAF',httpStatus:403,message:'HTTP 403：被上游 WAF 拦截'}],pagination:{full:{plannedPages:20,requests:1,stores:0,partial:true,stopReason:'waf'}}};
+ const turnedOff=await page({stored:base,isVpnActive:()=>false});
+ assert.match(turnedOff.element('attempt-critical').textContent,/检测到本次查询时已开启 VPN/);
+ assert.equal(turnedOff.element('attempt-details').open,false);
+
+ const noVpn=structuredClone(base);delete noVpn.snapshot.attempt.vpnActive;
+ const desktopPage=await page({stored:noVpn,desktop:true});
+ assert.match(desktopPage.element('attempt-critical').textContent,/如开启了 VPN 或代理/);
+ assert.equal(desktopPage.element('attempt-details').hidden,false);
+ assert.equal(desktopPage.element('attempt-details').open,false);
 });
