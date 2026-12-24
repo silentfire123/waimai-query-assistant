@@ -1,13 +1,49 @@
 package local.waimai.assistant;
 
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
 public class NativeSelfTest {
  static void check(boolean value,String label){if(!value)throw new AssertionError(label);System.out.println("PASS "+label);}
  public static void main(String[] args) throws Exception {
   check(ProtocolCrypto.md5("abc").equals("900150983cd24fb0d6963f7d28e17f72"),"MD5 header signature");
-  NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","FusionService.GetFeedPromotions");NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","FusionService.GetMeiTuanPromotions");NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","SilkwormLbsService.Suggestion");
-  check(true,"exact read-only upstream paths allowed");
+  check(ProtocolCrypto.sha256Hex("abc").equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),"SHA-256 fingerprint");
+
+  // AES-256-CBC (Xiaoxiao) roundtrip
+  String cbcKey="0123456789abcdef0123456789abcdef",cbcIv="abcdef0123456789";
+  Cipher encCbc=Cipher.getInstance("AES/CBC/PKCS5Padding");
+  encCbc.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(cbcKey.getBytes(StandardCharsets.UTF_8),"AES"),new IvParameterSpec(cbcIv.getBytes(StandardCharsets.UTF_8)));
+  String cbcCipher=Base64.getEncoder().encodeToString(encCbc.doFinal("{\"ok\":true,\"name\":\"晓晓\"}".getBytes(StandardCharsets.UTF_8)));
+  check("{\"ok\":true,\"name\":\"晓晓\"}".equals(ProtocolCrypto.aesCbcDecrypt(cbcCipher,cbcKey,cbcIv)),"AES-256-CBC decrypt (Xiaoxiao)");
+
+  // AES-ECB (Waimai) roundtrip
+  String ecbKey="asdf545asdf4545d";
+  String ecbCipher=ProtocolCrypto.aesEcbEncrypt("{\"city\":\"西安市\"}",ecbKey);
+  check("{\"city\":\"西安市\"}".equals(ProtocolCrypto.aesEcbDecrypt(ecbCipher,ecbKey)),"AES-ECB encrypt/decrypt (Waimai)");
+
+  // RSA (Waimai) roundtrip with ephemeral test keypair
+  KeyPairGenerator kpg=KeyPairGenerator.getInstance("RSA");kpg.initialize(1024);KeyPair kp=kpg.generateKeyPair();
+  String pubPem="-----BEGIN PUBLIC KEY-----\n"+Base64.getEncoder().encodeToString(kp.getPublic().getEncoded())+"\n-----END PUBLIC KEY-----";
+  String privPem="-----BEGIN PRIVATE KEY-----\n"+Base64.getEncoder().encodeToString(kp.getPrivate().getEncoded())+"\n-----END PRIVATE KEY-----";
+  String rsaCipher=ProtocolCrypto.rsaEncrypt("dGVzdC1hZXMta2V5",pubPem);
+  check("dGVzdC1hZXMta2V5".equals(ProtocolCrypto.rsaDecrypt(rsaCipher,privPem)),"RSA encrypt/decrypt (Waimai)");
+
+  NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","FusionService.GetFeedPromotions");
+  NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","FusionService.GetMeiTuanPromotions");
+  NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","SilkwormLbsService.Suggestion");
+  NetworkPolicy.check("https://xxyx-client-api.xiaoxiaoyouxuan.com/client/index/task/list/v2?page=1&limit=20","GET","");
+  NetworkPolicy.check("https://fz-gateway.waimaimingtang.com/api/api/v2/index/newServiceConfig","POST","");
+  NetworkPolicy.check("https://wmapp-api-v2.waimaimingtang.com/api/bwc/waimaimt-web-bwc/shopIndex/getShopList","POST","");
+  check(true,"exact 3-channel read-only upstream paths allowed");
+
   boolean mapBlocked=false;try{NetworkPolicy.check("https://restapi.amap.com/v3/geocode/regeo?key=test","GET","");}catch(SecurityException e){mapBlocked=true;}check(mapBlocked,"removed map-key upstream blocked");
-  for(String url:new String[]{"http://gw.xiaocantech.com/rpc","https://gw.xiaocantech.com.evil.test/rpc","https://gw.xiaocantech.com@evil.test/rpc","https://gw.xiaocantech.com:444/rpc","https://gw.xiaocantech.com/rpc/../rpc","https://gw.xiaocantech.com/rpc?x=1","file:///data/data/private","https://127.0.0.1/rpc","https://gw.xiaocantech.com/rpc#fragment"}){boolean blocked=false;try{NetworkPolicy.check(url,"POST","FusionService.GetFeedPromotions");}catch(Exception e){blocked=true;}check(blocked,"blocked URL "+url);}
+  for(String url:new String[]{"http://gw.xiaocantech.com/rpc","https://gw.xiaocantech.com.evil.test/rpc","https://gw.xiaocantech.com@evil.test/rpc","https://gw.xiaocantech.com:444/rpc","https://gw.xiaocantech.com/rpc/../rpc","https://gw.xiaocantech.com/rpc?x=1","file:///data/data/private","https://127.0.0.1/rpc","https://gw.xiaocantech.com/rpc#fragment","https://xxyx-client-api.xiaoxiaoyouxuan.com/client/order/create","https://wmapp-api-v2.waimaimingtang.com/api/bwc/order/submit"}){boolean blocked=false;try{NetworkPolicy.check(url,"POST","FusionService.GetFeedPromotions");}catch(Exception e){blocked=true;}check(blocked,"blocked URL "+url);}
+  boolean xxPostBlocked=false;try{NetworkPolicy.check("https://xxyx-client-api.xiaoxiaoyouxuan.com/client/index/task/list/v2","POST","");}catch(SecurityException e){xxPostBlocked=true;}check(xxPostBlocked,"Xiaoxiao POST blocked");
   boolean blocked=false;try{NetworkPolicy.check("https://gw.xiaocantech.com/rpc","POST","CreateOrder");}catch(Exception e){blocked=true;}check(blocked,"order/other RPC methods blocked");
 
   check(UpdateManager.compareVersions("1.0.10","1.0.9")>0,"compareVersions 1.0.10 > 1.0.9");
@@ -21,16 +57,16 @@ public class NativeSelfTest {
   check(UpdateManager.normalizeDigest("not-a-sha")==null,"normalizeDigest rejects invalid");
   check(UpdateManager.normalizeDigest(null)==null,"normalizeDigest rejects null");
 
-  check(UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/waimai-assistant-1.0.10.apk"),"allowedDownloadUrl allows repo release");
+  check(UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/waimai-assistant-1.1.0.apk"),"allowedDownloadUrl allows repo release");
   check(UpdateManager.allowedDownloadUrl("https://release-assets.githubusercontent.com/github-production-release-asset/1?sig=ok"),"allowedDownloadUrl allows release-assets CDN");
-  check(!UpdateManager.allowedDownloadUrl("https://github.com/other/repo/releases/latest/download/waimai-assistant-1.0.10.apk"),"allowedDownloadUrl rejects foreign repo");
+  check(!UpdateManager.allowedDownloadUrl("https://github.com/other/repo/releases/latest/download/waimai-assistant-1.1.0.apk"),"allowedDownloadUrl rejects foreign repo");
   check(!UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/raw/main/evil.apk"),"allowedDownloadUrl rejects non-release github path");
   check(!UpdateManager.allowedDownloadUrl("http://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/a.apk"),"allowedDownloadUrl rejects http");
   check(!UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/a.apk?x=1"),"allowedDownloadUrl rejects query on github.com");
 
-  UpdateManager.UpdateInfo info=UpdateManager.buildUpdateInfo("1.0.10","waimai-assistant-1.0.10.apk","sha256:"+validSha,"1.0.10","稳定版");
-  check(info!=null&&"1.0.10".equals(info.versionName)&&validSha.equals(info.sha256)&&info.downloadUrl.endsWith("/waimai-assistant-1.0.10.apk"),"buildUpdateInfo parses valid manifest");
-  check(UpdateManager.buildUpdateInfo("1.0.10","other.apk",validSha,"","")==null,"buildUpdateInfo rejects mismatched apkName");
-  check(UpdateManager.buildUpdateInfo("1.0.10","waimai-assistant-1.0.10.apk","bad","","")==null,"buildUpdateInfo rejects invalid sha256");
+  UpdateManager.UpdateInfo info=UpdateManager.buildUpdateInfo("1.1.0","waimai-assistant-1.1.0.apk","sha256:"+validSha,"1.1.0","三平台版");
+  check(info!=null&&"1.1.0".equals(info.versionName)&&validSha.equals(info.sha256)&&info.downloadUrl.endsWith("/waimai-assistant-1.1.0.apk"),"buildUpdateInfo parses valid manifest");
+  check(UpdateManager.buildUpdateInfo("1.1.0","other.apk",validSha,"","")==null,"buildUpdateInfo rejects mismatched apkName");
+  check(UpdateManager.buildUpdateInfo("1.1.0","waimai-assistant-1.1.0.apk","bad","","")==null,"buildUpdateInfo rejects invalid sha256");
  }
 }

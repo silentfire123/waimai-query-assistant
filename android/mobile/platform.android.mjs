@@ -5,7 +5,14 @@ globalThis.__nativeResult=(id,result)=>{const item=pending.get(id);if(!item)retu
 export function nativeCall(operation,value={}) {
  return new Promise((resolve,reject)=>{const id=String(++sequence);const timer=setTimeout(()=>{pending.delete(id);reject(Error('手机操作超时，请重试'));},operation==='export'?180000:60000);pending.set(id,{resolve,reject,timer});try{native.call(id,operation,JSON.stringify(value));}catch(error){clearTimeout(timer);pending.delete(id);reject(error);}});
 }
+const unwrapCrypto=(raw,label)=>{const res=JSON.parse(raw||'{}');if(!res.ok)throw Error(res.error||label+'失败');return res.value;};
 export const md5=value=>native.md5(String(value));
+export const sha256Hex=value=>native.sha256(String(value));
+export const aesCbcDecryptBase64=(cipherBase64,keyUtf8,ivUtf8)=>unwrapCrypto(native.aesCbcDecrypt(String(cipherBase64),String(keyUtf8),String(ivUtf8)),'AES-CBC解密');
+export const aesEcbEncryptBase64=(plainUtf8,keyUtf8)=>unwrapCrypto(native.aesEcbEncrypt(String(plainUtf8),String(keyUtf8)),'AES-ECB加密');
+export const aesEcbDecryptBase64=(cipherBase64,keyUtf8)=>unwrapCrypto(native.aesEcbDecrypt(String(cipherBase64),String(keyUtf8)),'AES-ECB解密');
+export const rsaEncryptBase64=(plainUtf8,publicKeyPem)=>unwrapCrypto(native.rsaEncrypt(String(plainUtf8),String(publicKeyPem)),'RSA加密');
+export const rsaDecryptBase64=(cipherBase64,privateKeyPem)=>unwrapCrypto(native.rsaDecrypt(String(cipherBase64),String(privateKeyPem)),'RSA解密');
 export const randomUUID=()=>native.uuid();
 export const getConfig=key=>JSON.parse(native.config())[key];
 export const isVpnActive=()=>{try{return typeof native?.isVpnActive==='function'&&Boolean(native.isVpnActive());}catch{return false;}};

@@ -1,20 +1,33 @@
 import {collectAll} from '../../collector.mjs';
-import {buildReport,demoReport,searchLocations,projectXiaochanSnapshot} from '../../core.mjs';
+import {buildReport,demoReport,searchLocations,normalizeXiaochanFilters} from '../../core.mjs';
 import {toGcj02,normalizeRecentLocations,upsertRecentLocations} from '../../location.mjs';
-import {readResourceJson} from '../../platform.mjs';
+import {readResourceJson,getConfig} from '../../platform.mjs';
 import {diagnosticSummary} from '../../diagnostic-core.mjs';
 
+function waimaiCooldownSummary(cache,now){
+ const nextAllowedAt=Number(cache?.nextAllowedAt)||0;
+ const remainingMs=Math.max(0,nextAllowedAt-now);
+ return {active:remainingMs>0,nextAllowedAt,cachedAt:cache?.fetchedAtIso??null,remainingMs,remainingMin:remainingMs>0?Math.max(1,Math.ceil(remainingMs/60000)):0,lastErrorCode:cache?.lastErrorCode??null};
+}
+
 // Same caller-facing routes as the desktop UI, but no HTTP server, port, or cloud.
-export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,search=searchLocations,clock=Date.now,cooldownMs=10000,isVpnActive=()=>false}) {
+export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,search=searchLocations,clock=Date.now,cooldownMs=10000,isVpnActive=()=>false,readConfig=key=>{try{return getConfig(key);}catch{return undefined;}}}) {
  let saved=storage.read()??{};
  if(saved.version!=null&&saved.version!==1)throw Error('手机缓存版本不兼容，请先备份或清除应用数据');
- let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),snapshot=saved.snapshot??{report:null,attempt:null},diagnostic=saved.diagnostic??null;
+ let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),snapshot=saved.snapshot??{report:null,attempt:null},channelCache=saved.channelCache??{},diagnostic=saved.diagnostic??null;
  let locating=false,busy=false,progress='',nextAllowedAt=Number(saved.nextAllowedAt)||0,locationNextAt=0;
  const keyOf=loc=>loc?JSON.stringify([loc.lat,loc.lng,loc.adcode]):null;
  const checkVpn=()=>{try{return Boolean(isVpnActive());}catch{return false;}};
- const persist=()=>storage.write({version:1,location,recentLocations,snapshot,diagnostic,nextAllowedAt});
+ const credFlags=()=>{
+  const xx=readConfig('HAS_XX_TOKEN'),wm=readConfig('HAS_WM_TOKEN');
+  return {hasXiaoxiaoToken:xx===true||xx==='true'||xx==='1',hasWaimaiToken:wm===true||wm==='true'||wm==='1',waimaiTokenFingerprint:typeof readConfig('WM_TOKEN_FP')==='string'?readConfig('WM_TOKEN_FP'):''};
+ };
+ const persist=()=>storage.write({version:1,location,recentLocations,snapshot,channelCache,diagnostic,nextAllowedAt});
  if(snapshot.attempt?.status==='running'){snapshot={...snapshot,attempt:{...snapshot.attempt,status:'blocked',errors:[{source:'query',message:'上次查询被系统中断，请在前台手动重试；已保存的结果保留'}]}};nextAllowedAt=clock()+cooldownMs;persist();}
- const state=()=>structuredClone({codeVersion,location,locationKey:keyOf(location),recentLocations:recentLocations.map(item=>({...item,locationKey:keyOf(item)})),...projectXiaochanSnapshot(snapshot),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
+ const state=()=>{
+  const flags=credFlags();
+  return structuredClone({codeVersion,location,locationKey:keyOf(location),recentLocations:recentLocations.map(item=>({...item,locationKey:keyOf(item)})),report:snapshot.report??null,attempt:snapshot.attempt??null,credentials:{hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken},waimaiCooldown:waimaiCooldownSummary(channelCache?.waimai,clock()),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
+ };
  function validate(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('请填写查询位置');
   if(typeof value.label!=='string'||!value.label.trim()||value.label.trim().length>60)throw Error('位置名称需为 1–60 个字符');
@@ -26,10 +39,18 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
  }
  async function run(pages,context,chosen){
   const started=clock();let data={};let vpnActive=checkVpn();
-  try{data=await collect(pages,{location:chosen,log:message=>{progress=message;}});vpnActive=vpnActive||checkVpn();const report={...buildReport(data),context};snapshot.attempt={status:report.status,generatedAt:report.generatedAt,context,errors:report.errors,pagination:report.pagination,...(vpnActive?{vpnActive:true}:{})};if(report.status!=='blocked')snapshot.report=report;}
+  const flags=credFlags();
+  try{
+   data=await collect(pages,{location:chosen,locationKey:context.locationKey,xiaochanFilters:context.xiaochanFilters,log:message=>{progress=message;},hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken,waimaiTokenFingerprint:flags.waimaiTokenFingerprint,waimaiCache:channelCache?.waimai??null,clock});
+   vpnActive=vpnActive||checkVpn();
+   if(data.waimaiCache)channelCache={...channelCache,waimai:data.waimaiCache};
+   const report={...buildReport(data),context};
+   snapshot.attempt={status:report.status,generatedAt:report.generatedAt,context,errors:report.errors,pagination:report.pagination,...(vpnActive?{vpnActive:true}:{})};
+   if(report.status!=='blocked')snapshot.report=report;
+  }
   catch{vpnActive=vpnActive||checkVpn();snapshot.attempt={status:'blocked',generatedAt:new Date(clock()).toISOString(),context,errors:[{source:'query',message:'本轮查询失败，请检查网络、位置或手机凭证设置；上次名单保留'}],...(vpnActive?{vpnActive:true}:{})};}
   finally{
-   diagnostic=diagnosticSummary({...data,config:{hasAmapKey:false,publicMode:false},queryId:context.queryId,codeVersion,pages,durationMs:clock()-started,status:snapshot.attempt.status,errors:snapshot.attempt.errors});
+   diagnostic=diagnosticSummary({...data,config:{hasAmapKey:false,publicMode:false,hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken},xiaochanFilters:context.xiaochanFilters,queryId:context.queryId,codeVersion,pages,durationMs:clock()-started,status:snapshot.attempt.status,errors:snapshot.attempt.errors});
    busy=false;progress='';nextAllowedAt=clock()+cooldownMs;
    try{persist();}catch{snapshot.attempt.persistenceError='结果未能保存到手机，退出应用后可能丢失，请检查剩余空间';}
   }
@@ -39,6 +60,7 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
   if(route==='/api/demo')return demoReport();
   if(route==='/api/diagnostics'){if(!diagnostic)throw Error('尚无查询诊断，请先手动完成一次查询');return diagnosticSummary(diagnostic);}
   if(route==='/api/import-location')throw Error('手机不读取电脑旧配置，请搜索地址选点');
+  if(route==='/api/credentials')throw Error('请在右上角「手机设置」中安全保存或清除令牌');
   if(route==='/api/location'){
    if(busy||locating)throw Error('正在查询或定位，请稍后再修改位置');const next=validate(value),old=location,oldRecent=recentLocations;location=next;recentLocations=upsertRecentLocations(recentLocations,next);try{persist();}catch(error){location=old;recentLocations=oldRecent;throw error;}return state();
   }
@@ -76,8 +98,9 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
    if(busy)throw Error('查询已在进行中，请等待');if(!location)throw Error('请先设置查询位置');
    if(value?.locationKey!==keyOf(location))throw Error('查询位置已变化，请确认位置后重试');
    const pages=value?.pages??20;if(![10,20].includes(pages))throw Error('每类页数只可选 10 或 20');
+   const xiaochanFilters=normalizeXiaochanFilters(value?.xiaochanFilters,{strict:true});
    if(clock()<nextAllowedAt)throw Error('请稍等片刻再查询，避免频繁请求上游');
-   const context={queryId:uuid(),codeVersion,locationLabel:location.label,locationKey:keyOf(location),pages};const prior=snapshot;
+   const context={queryId:uuid(),codeVersion,locationLabel:location.label,locationKey:keyOf(location),pages,xiaochanFilters};const prior=snapshot;
    snapshot={...snapshot,attempt:{status:'running',context,generatedAt:new Date(clock()).toISOString(),errors:[]}};busy=true;progress='准备查询…';nextAllowedAt=clock()+cooldownMs;
    try{persist();}catch(error){snapshot=prior;busy=false;progress='';throw Error('无法保存手机查询状态，尚未请求上游，请检查剩余空间');}
    const response=state();void run(pages,context,{...location});return response;

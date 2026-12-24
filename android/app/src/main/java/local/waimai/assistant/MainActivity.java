@@ -71,7 +71,14 @@ public class MainActivity extends Activity {
  private void showFatal(String message){TextView text=new TextView(this);text.setText(message);text.setTextSize(18);text.setPadding(32,64,32,32);setContentView(text);}
  private void reply(String id,Object value,String error){inFlight.remove(id);main.post(()->{if(web==null||isFinishing())return;try{JSONObject result=new JSONObject().put("ok",error==null);if(error==null)result.put("value",value==null?JSONObject.NULL:value);else result.put("error",error);String js="window.__nativeResult&&window.__nativeResult("+JSONObject.quote(id)+","+result.toString()+");";web.evaluateJavascript(js.replace("\u2028","\\u2028").replace("\u2029","\\u2029"),null);}catch(Exception ignored){}});}
  public final class Bridge {
+  private String cryptoJson(java.util.concurrent.Callable<String> fn){try{return new JSONObject().put("ok",true).put("value",fn.call()).toString();}catch(Exception e){try{return new JSONObject().put("ok",false).put("error","加解密失败").toString();}catch(Exception ignored){return "{\"ok\":false}";}}}
   @JavascriptInterface public String md5(String value){try{if(value.length()>8192)return "";return ProtocolCrypto.md5(value);}catch(Exception e){return "";}}
+  @JavascriptInterface public String sha256(String value){try{if(value==null||value.length()>8192)return "";return ProtocolCrypto.sha256Hex(value);}catch(Exception e){return "";}}
+  @JavascriptInterface public String aesCbcDecrypt(String cipher,String key,String iv){if(cipher==null||cipher.length()>4*1024*1024||key==null||iv==null)return "{\"ok\":false,\"error\":\"参数无效\"}";return cryptoJson(()->ProtocolCrypto.aesCbcDecrypt(cipher,key,iv));}
+  @JavascriptInterface public String aesEcbEncrypt(String plain,String key){if(plain==null||plain.length()>262144||key==null)return "{\"ok\":false,\"error\":\"参数无效\"}";return cryptoJson(()->ProtocolCrypto.aesEcbEncrypt(plain,key));}
+  @JavascriptInterface public String aesEcbDecrypt(String cipher,String key){if(cipher==null||cipher.length()>4*1024*1024||key==null)return "{\"ok\":false,\"error\":\"参数无效\"}";return cryptoJson(()->ProtocolCrypto.aesEcbDecrypt(cipher,key));}
+  @JavascriptInterface public String rsaEncrypt(String plain,String pem){if(plain==null||plain.length()>2048||pem==null||pem.length()>4096)return "{\"ok\":false,\"error\":\"参数无效\"}";return cryptoJson(()->ProtocolCrypto.rsaEncrypt(plain,pem));}
+  @JavascriptInterface public String rsaDecrypt(String cipher,String pem){if(cipher==null||cipher.length()>4096||pem==null||pem.length()>4096)return "{\"ok\":false,\"error\":\"参数无效\"}";return cryptoJson(()->ProtocolCrypto.rsaDecrypt(cipher,pem));}
   @JavascriptInterface public String uuid(){return UUID.randomUUID().toString();}
   @JavascriptInterface public String config(){try{return store.publicConfig().toString();}catch(Exception e){return "{}";}}
   @JavascriptInterface public String readState(){try{return store.readState();}catch(Exception e){return "{\"version\":-1}";}}
@@ -90,9 +97,10 @@ public class MainActivity extends Activity {
      if(operation.equals("copy")){copyText(id,input.optString("text",""));return;}
      if(!operation.equals("http")){reply(id,null,"未支持的手机操作");return;}
      worker.execute(()->{try{
-      Object value=Upstream.browserRequest(input);
+      JSONObject secrets=store.secrets();
+      Object value=Upstream.browserRequest(input,secrets);
       reply(id,value,null);
-     }catch(Exception error){reply(id,null,"手机联网或鉴权失败，请检查网络及小蚕凭证设置；不会自动重试");}});
+     }catch(Exception error){reply(id,null,"手机联网或鉴权失败，请检查网络及渠道凭证设置；不会自动重试");}});
     }catch(Exception error){reply(id,null,"手机操作参数无效");}
    });
   }
@@ -101,9 +109,14 @@ public class MainActivity extends Activity {
  private void settings(String id){
   final JSONObject saved;try{saved=store.secrets();}catch(Exception error){new AlertDialog.Builder(this).setTitle("凭证无法解密").setMessage("手机密钥不可用。可清除应用数据后重新配置；这会删除已保存位置、名单和凭证。").setPositiveButton("知道了",(d,w)->reply(id,null,"凭证未修改")).setOnCancelListener(d->reply(id,null,"已取消")).show();return;}
   ScrollView scroll=new ScrollView(this);LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);layout.setPadding(pad,pad,pad,pad);scroll.addView(layout);
-  TextView note=new TextView(this);note.setText("可留空使用匿名查询。仅填写本人合法持有的凭证，不会读取微信或电脑配置。凭证使用手机密钥加密保存，不随诊断导出。空白保留旧值，勾选下方可删除全部。\n查询请保持应用在前台，退出或被系统回收可能中断。首次运行建议更新 Android System WebView。");layout.addView(note);
-  EditText silk=field(layout,"小蚕 Silk ID（成对填写）",saved.optString("XC_SILK_ID",""),false),user=field(layout,"小蚕 User ID",saved.optString("XC_USER_ID",""),false);
-  CheckBox clear=new CheckBox(this);clear.setText("删除全部已保存凭证，恢复匿名模式");layout.addView(clear);
+  TextView note=new TextView(this);note.setText("小蚕可留空匿名查询；晓晓需填抓包 xx-token；歪麦内置 45 分钟防封冷却，需填抓包 token。所有凭证使用手机密钥加密保存，不回显明文、不随诊断导出。留空保留原值。\n查询请保持应用在前台，退出或被系统回收可能中断。");layout.addView(note);
+  boolean hasXx=!saved.optString("XX_TOKEN","").trim().isEmpty(),hasWm=!saved.optString("WM_TOKEN","").trim().isEmpty();
+  EditText xxToken=field(layout,hasXx?"晓晓 xx-token（已保存，留空保留原值）":"晓晓 xx-token（抓包获取，必填才查晓晓）","",true);
+  EditText wmToken=field(layout,hasWm?"歪麦 token（已保存，留空保留原值）":"歪麦 token（抓包获取，45分钟防封冷却）","",true);
+  CheckBox clearXx=new CheckBox(this);clearXx.setText("清空已保存的晓晓 xx-token");layout.addView(clearXx);
+  CheckBox clearWm=new CheckBox(this);clearWm.setText("清空已保存的歪麦 token");layout.addView(clearWm);
+  EditText silk=field(layout,"小蚕 Silk ID（可选，成对填写）",saved.optString("XC_SILK_ID",""),false),user=field(layout,"小蚕 User ID（可选）",saved.optString("XC_USER_ID",""),false);
+  CheckBox clear=new CheckBox(this);clear.setText("删除全部已保存凭证，恢复仅小蚕匿名模式");layout.addView(clear);
   int gap=(int)(16*getResources().getDisplayMetrics().density);
   View divider=new View(this);LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,(int)Math.max(1,getResources().getDisplayMetrics().density));dividerParams.topMargin=gap;dividerParams.bottomMargin=gap;divider.setLayoutParams(dividerParams);divider.setBackgroundColor(Color.rgb(220,227,221));layout.addView(divider);
   TextView versionText=new TextView(this);versionText.setText("当前版本："+currentVersion());versionText.setTextColor(Color.rgb(31,48,44));layout.addView(versionText);
@@ -125,6 +138,9 @@ public class MainActivity extends Activity {
     String a=silk.getText().toString().trim(),b=user.getText().toString().trim();if(a.isEmpty())a="0";if(b.isEmpty())b="0";
     if(!a.matches("0|[1-9][0-9]{0,11}")||!b.matches("0|[1-9][0-9]{0,11}")||a.equals("0")!=b.equals("0"))throw new IllegalArgumentException("小蚕 ID 须为成对的最多 12 位数字；留空即匿名");
     next.put("XC_SILK_ID",a).put("XC_USER_ID",b);
+    String xx=xxToken.getText().toString().trim(),wm=wmToken.getText().toString().trim();
+    if(clearXx.isChecked())next.remove("XX_TOKEN");else if(!xx.isEmpty()){if(xx.length()>4096||xx.contains("\r")||xx.contains("\n"))throw new IllegalArgumentException("晓晓 xx-token 格式无效");next.put("XX_TOKEN",xx);}
+    if(clearWm.isChecked())next.remove("WM_TOKEN");else if(!wm.isEmpty()){if(wm.length()>4096||wm.contains("\r")||wm.contains("\n"))throw new IllegalArgumentException("歪麦 token 格式无效");next.put("WM_TOKEN",wm);}
    }store.saveSecrets(next);dialog.dismiss();Toast.makeText(this,"已保存到手机，下次查询生效",Toast.LENGTH_LONG).show();finishReply.accept(true,null);
   }catch(IllegalArgumentException error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}catch(Exception error){Toast.makeText(this,"保存失败，请检查手机剩余空间",Toast.LENGTH_LONG).show();}}));dialog.show();
  }

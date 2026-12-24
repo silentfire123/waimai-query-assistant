@@ -78,12 +78,12 @@ test('小蚕连续无新增即停，不因不断变化的游标无限消耗页�
  const r=await queryLive(20,{location,pause:async()=>{},log:()=>{}});assert.equal(calls,3);assert.equal(r.pagination.full.stopReason,'no_progress');
 });
 
-test('共享UI逐份活动显示零/未知名额、四组合与可靠同源ID徽标，不误报候选',async()=>{
+test('共享UI逐份活动显示零/未知名额、渠道标签与可靠同源ID徽标，不误报候选',async()=>{
  const source=await fs.readFile(new URL('../web/app.js',import.meta.url),'utf8');
  const code=source.slice(source.indexOf('const sourceName='),source.indexOf('function renderList()'));
- const m={confirmed:true,basis:'相同来源门店 ID（美团活动）',combinations:['waimai×waimai'],full:{name:'合成店',activities:[{source:'waimai',inventory:0,rebate:null}]},ratio:{name:'合成店',activities:[{source:'waimai',inventory:null,ratioPercent:12}]}};
+ const m={confirmed:true,basis:'相同来源门店 ID（美团活动）',combinations:['waimai×waimai'],full:{name:'合成店',activities:[{source:'waimai',inventory:0,rebate:null}]},ratio:{name:'合成店',activities:[{source:'xiaoxiao',inventory:null,ratioPercent:12}]}};
  const html=vm.runInNewContext(code+';row(m.full,"overlap",m,0)',{m,esc:v=>String(v??''),money:v=>v==null?'待核对':String(v),calculatorMarkup:()=>''});
- assert.match(html,/同 ID 重合/);assert.match(html,/明确无名额（保留比对）/);assert.match(html,/名额未知/);assert.match(html,/返现金额待填写/);assert.ok(!html.includes('歪麦'));assert.match(html,/满返 \/ 固定返/);
+ assert.match(html,/同 ID 重合/);assert.match(html,/明确无名额（保留比对）/);assert.match(html,/名额未知/);assert.match(html,/返现金额待填写/);assert.match(html,/歪麦/);assert.match(html,/晓晓/);assert.match(html,/满返 \/ 固定返/);
 });
 
 test('脱敏诊断允许保留名额统计与安全停止，不带店名/位置/原始活动',()=>{

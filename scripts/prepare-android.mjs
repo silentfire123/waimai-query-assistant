@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const out=path.join(root,'android/build/assets/www');await fs.mkdir(out,{recursive:true});
-const files={'core.mjs':'core.mjs','collector.mjs':'collector.mjs','location.mjs':'location.mjs','diagnostic-core.mjs':'diagnostic-core.mjs','cities.json':'cities.json','demo-input.json':'demo-input.json','app.js':'web/app.js','calculator.mjs':'web/calculator.mjs','style.css':'web/style.css','mobile.css':'android/mobile/mobile.css','api-engine.mjs':'android/mobile/api-engine.mjs','platform.mjs':'android/mobile/platform.android.mjs','mobile-entry.mjs':'android/mobile/mobile-entry.mjs'};
+const files={'core.mjs':'core.mjs','matcher.mjs':'matcher.mjs','xiaoxiao.mjs':'xiaoxiao.mjs','waimai.mjs':'waimai.mjs','collector.mjs':'collector.mjs','location.mjs':'location.mjs','diagnostic-core.mjs':'diagnostic-core.mjs','cities.json':'cities.json','demo-input.json':'demo-input.json','app.js':'web/app.js','calculator.mjs':'web/calculator.mjs','style.css':'web/style.css','mobile.css':'android/mobile/mobile.css','api-engine.mjs':'android/mobile/api-engine.mjs','platform.mjs':'android/mobile/platform.android.mjs','mobile-entry.mjs':'android/mobile/mobile-entry.mjs'};
 // 不清理用户目录；只移除白名单外的既有构建资源。
 for(const name of await fs.readdir(out))if(!Object.hasOwn(files,name)&&!['index.html','version.mjs'].includes(name))await fs.unlink(path.join(out,name));
 const hash=crypto.createHash('sha256');

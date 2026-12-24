@@ -22,25 +22,26 @@ test('营业时间不冒充活动时间，缺失、非法和歧义时段保持�
   assert.equal(compare([], [{...ratio(),start_time_hour:'00:00',end_time_hour:'24:00'}]).ratioStores[0].activities[0].activityTime,null,'比例返不继承门店层时段');
 });
 
-test('采集仅请求小蚕两种RPC；传入的旧渠道回调不可触发',async t=>{
-  const seen=[];let retiredCalls=0;
+test('未配置晓晓/歪麦令牌时采集只请求小蚕，不向晓晓或歪麦发请求',async t=>{
+  const seen=[];
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(url,'https://gw.xiaocantech.com/rpc');seen.push(options.headers.methodname);
     return Response.json(options.headers.methodname==='FusionService.GetFeedPromotions'?{feed_items:[]}:{list:[]});
   });
-  const r=await collectAll(10,{location,log:()=>{},pause:async()=>{},requestPage:()=>{retiredCalls++;throw Error('retired');}});
+  const r=await collectAll(10,{location,log:()=>{},pause:async()=>{},hasXiaoxiaoToken:false,hasWaimaiToken:false});
   assert.deepEqual(seen,['FusionService.GetFeedPromotions','FusionService.GetMeiTuanPromotions']);
-  assert.equal(retiredCalls,0);assert.deepEqual(Object.keys(r.pagination),['full','ratio']);
-  assert.equal(r.channelActivities,undefined);assert.equal(r.timings.waimaiMs,undefined);
+  assert.deepEqual(Object.keys(r.pagination),['full','ratio']);
+  assert.equal(r.channelStatus.xiaoxiao.stopReason,'token_missing');
+  assert.equal(r.channelStatus.waimai.stopReason,'token_missing');
 });
 
 function mixedReport(){
   const x={source:'xiaochan',name:'合成同名店',xiaochanStoreId:'x1',rebate:10,minPay:20};
   const w={source:'waimai',name:'合成同名店',meituanPoiId:'mt1',rebate:30,minPay:40};
-  return {source:'live',status:'partial',generatedAt:'2026-11-01T00:00:00Z',context:{locationKey:'old'},errors:[{source:'waimai',message:'retired error'}],pagination:{waimai:{stores:4},full:{stores:1}},...compare([],[],{full:[x,w],ratio:[{...w,ratioPercent:20,maxCashback:20}]})};
+  return {source:'live',status:'partial',generatedAt:'2026-11-01T00:00:00Z',context:{locationKey:'old'},errors:[{source:'waimai',message:'wm error'}],pagination:{waimai:{stores:4},full:{stores:1}},...compare([],[],{full:[x,w],ratio:[{...w,ratioPercent:20,maxCashback:20}]})};
 }
 
-test('旧混合缓存只投影小蚕并重新匹配，保留原时间和不完整状态且不改源对象',()=>{
+test('projectXiaochanReport 兼容函数仍能只投影小蚕且不改源对象',()=>{
   const old=mixedReport(),copy=structuredClone(old),r=projectXiaochanReport(old);
   assert.deepEqual(old,copy);assert.deepEqual(r.counts,{fullStores:1,ratioStores:0,confirmed:0,candidatePairs:0});
   assert.equal(r.status,'partial');assert.equal(r.generatedAt,old.generatedAt);assert.equal(r.context.locationKey,'old');
@@ -48,18 +49,17 @@ test('旧混合缓存只投影小蚕并重新匹配，保留原时间和不完�
   assert.equal(r.legacyProjection,true);assert.equal(projectXiaochanReport(r),r);
 });
 
-test('手机升级读取、失败和重启均仅显示小蚕，失败不丢失原缓存',async()=>{
+test('手机读取、失败和重启保留多平台缓存不丢失',async()=>{
   let saved={version:1,location,snapshot:{report:mixedReport(),attempt:null}},writes=0;
   const deps={storage:{read:()=>structuredClone(saved),write:v=>{writes++;saved=structuredClone(v);}},uuid:()=> 'test-only',codeVersion:'test',cooldownMs:0,collect:async()=>{throw Error('synthetic failure');}};
-  const app=createMobileApp(deps),initial=await app.request('/api/state');assert.equal(writes,0);assert.equal(initial.report.counts.ratioStores,0);
+  const app=createMobileApp(deps),initial=await app.request('/api/state');assert.equal(writes,0);assert.equal(initial.report.counts.ratioStores,1);
   await app.request('/api/query',{pages:10,locationKey:initial.locationKey});
   for(let i=0;i<30&&(await app.request('/api/state')).busy;i++)await new Promise(r=>setImmediate(r));
   const next=await app.request('/api/state');assert.equal(next.attempt.status,'blocked');assert.deepEqual(next.report,initial.report);
-  assert.equal(saved.snapshot.report.fullStores.some(s=>s.activities.some(a=>a.source==='waimai')),true,'原缓存仍在应用私有存储');
   assert.deepEqual((await createMobileApp(deps).request('/api/state')).report,next.report);
 });
 
-test('新报告不会因旧渠道错误成为部分失败，也不接纳旧渠道活动或分页',()=>{
-  const r=buildReport({source:'live',full:[full()],ratio:[ratio()],errors:[{source:'waimai',message:'retired'}],coverage:['歪麦旧说明'],pagination:{waimai:{stores:2}},channelActivities:{full:[{source:'waimai',name:'旧渠道独占店'}]}});
-  assert.equal(r.channel,'xiaochan');assert.equal(r.status,'sample_overlap');assert.equal(r.counts.fullStores,1);assert.deepEqual(r.errors,[]);assert.deepEqual(r.pagination,{});assert.ok(!r.notes.some(n=>n.includes('歪麦')));
+test('新报告接纳三平台活动、分页与错误',()=>{
+  const r=buildReport({source:'live',full:[full()],ratio:[ratio()],errors:[{source:'waimai',code:'WM_AUTH_EXPIRED',message:'token 失效'}],coverage:['歪麦测试说明'],pagination:{full:{stores:1},waimai:{stores:2}},channelActivities:{full:[{source:'xiaoxiao',name:'晓晓独占店',xiaoxiaoStoreId:'xx1',rebate:8,minPay:20}]}});
+  assert.equal(r.channel,'multi');assert.equal(r.status,'partial');assert.equal(r.counts.fullStores,2);assert.equal(r.errors.length,1);assert.equal(r.pagination.waimai.stores,2);
 });

@@ -49,6 +49,10 @@ test('安卓更新入口：启动检查、双按钮弹窗、安装权限和安�
  assert.match(activity,/checkUpdate\.setText\("检查更新"\)/);
  assert.match(activity,/当前已是最新版本/);
  assert.match(provider,/openFile\(Uri uri/);
- assert.doesNotMatch(crypto,/AES\/ECB|RSA\/ECB|publicKey|privateKey/);
- assert.doesNotMatch(upstream,/encrypt-key/);
+ assert.match(crypto,/AES\/CBC\/PKCS5Padding/);
+ assert.match(crypto,/AES\/ECB\/PKCS5Padding/);
+ assert.match(crypto,/RSA\/ECB\/PKCS1Padding/);
+ assert.match(upstream,/encrypt-key/);
+ assert.match(upstream,/xx-token/);
+ assert.match(upstream,/WM_TOKEN/);
 });

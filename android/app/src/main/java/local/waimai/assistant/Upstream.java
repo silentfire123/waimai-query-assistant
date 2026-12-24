@@ -17,12 +17,27 @@ final class Upstream {
    int status=c.getResponseCode();InputStream source=status>=400?c.getErrorStream():c.getInputStream();ByteArrayOutputStream data=new ByteArrayOutputStream();
    if(source!=null)try(InputStream in=source){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(System.nanoTime()>deadline)throw new IOException("Total request timeout");if(data.size()+n>4*1024*1024)throw new IOException("Response too large");data.write(b,0,n);}}
    JSONObject h=new JSONObject();
+   String encKey=c.getHeaderField("encrypt-key");
+   if(encKey==null)encKey=c.getHeaderField("Encrypt-Key");
+   if(encKey!=null&&!encKey.isEmpty())h.put("encrypt-key",encKey);
    return new JSONObject().put("status",status).put("headers",h).put("body",new String(data.toByteArray(),StandardCharsets.UTF_8));
   } finally {c.disconnect();}
  }
- static JSONObject browserRequest(JSONObject input) throws Exception {
-  String url=input.getString("url"),method=input.optString("method","GET");JSONObject headers=input.optJSONObject("headers");if(headers==null)headers=new JSONObject();
+ static JSONObject browserRequest(JSONObject input,JSONObject secrets) throws Exception {
+  String url=input.getString("url"),method=input.optString("method","GET");
+  JSONObject rawHeaders=input.optJSONObject("headers");
+  JSONObject headers=rawHeaders==null?new JSONObject():new JSONObject(rawHeaders.toString());
   NetworkPolicy.check(url,method,headers.optString("methodname"));
+  String host=URI.create(url).getHost();
+  if(secrets!=null){
+   if("xxyx-client-api.xiaoxiaoyouxuan.com".equals(host)){
+    String xx=secrets.optString("XX_TOKEN","").trim();
+    if(!xx.isEmpty())headers.put("xx-token",xx);
+   }else if("fz-gateway.waimaimingtang.com".equals(host)||"wmapp-api-v2.waimaimingtang.com".equals(host)){
+    String wm=secrets.optString("WM_TOKEN","").trim();
+    if(!wm.isEmpty())headers.put("token",wm);
+   }
+  }
   return request(url,method,headers,input.optString("body",""));
  }
 }

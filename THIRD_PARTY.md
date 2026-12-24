@@ -1,5 +1,9 @@
 # 第三方参考
 
+## 2026-12-24 小蚕满返上游筛选参数实测与接入
+
+核对 `lyrric/xiaochan` `dev` 分支（`9169cdb`、`0783bb6`）与 `lyrric/xiaocan-front` `dev` 分支（`f4719e4`、`4d0e0f3`）。经本机匿名单变量 A/B 实测（2026-12-24 09:15 北京时间，HTTP 200 无 WAF）：`FusionService.GetFeedPromotions` 支持 `quick_filters:[1]`（语义为「此刻可抢」，即同时要求已到开抢时段且有余量，会过滤未到开抢时间及 `left_number` 缺失的条目）与 `store_sub_categories`（`4` 小吃、`10` 饮品、`3` 面包甜点），两者可叠加且两页分页无重叠。据此在桌面网页与 Android 查询设置中作为默认关闭的可选筛选接入，并明确标注仅作用于小蚕满返。未采用代理池重试、随机身份生成或切地址自动查询。
+
 ## 2026-12-16 满返分页容量与 WAF 文案参考
 
 核对 `lyrric/xiaochan` `dev` 分支（`231de30`、`a59a535`）与 `lyrric/xiaocan-front` `dev` 分支（`a743bc9`）。经本机匿名单变量实测，`FusionService.GetFeedPromotions` 在 `number=30` 下首屏返回 30 条美团满返，且同会话第二页（`offset=30`）返回 30 条无重叠记录；据此将满返每页数量由 20 提升至 30，并补全 403 中文 WAF 文案（`Web应用防护服务`）识别。未采用随机生成用户 ID、代理池重试或上游筛选过滤。

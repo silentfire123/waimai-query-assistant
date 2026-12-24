@@ -1,4 +1,4 @@
-import {calculate,bestCombination} from '/calculator.mjs';
+import {calculate,bestCombination,overlapTimeRange} from '/calculator.mjs';
 'use strict';
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -7,6 +7,53 @@ const time = v => v ? new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shan
 let state = null, demo = null, tab = 'overlap', polling = false, localError = '', connected = false;
 let locationOperation = '', locationReadyAt = 0, locationCandidate = false;
 let scopeNoticeKey, attemptNoticeKey;
+const XC_CATEGORY_LABELS = { 4: '小吃', 10: '饮品', 3: '面包甜点' };
+const selectedXcCategories = new Set();
+function currentXiaochanFilters() {
+  return {
+    onlyGrabbableNow: Boolean($('xc-only-grabbable')?.checked),
+    subCategories: [4, 10, 3].filter(id => selectedXcCategories.has(id)),
+  };
+}
+function describeXiaochanFilters(filters) {
+  if (!filters || typeof filters !== 'object') return '';
+  const parts = [];
+  if (filters.onlyGrabbableNow) parts.push('仅拉此刻可抢（已开抢且有余量）');
+  if (Array.isArray(filters.subCategories) && filters.subCategories.length) {
+    const names = filters.subCategories.map(id => XC_CATEGORY_LABELS[id]).filter(Boolean);
+    if (names.length) parts.push('品类：' + names.join('、'));
+  }
+  return parts.join('；');
+}
+function renderXiaochanFilters() {
+  const busy = Boolean(state?.busy);
+  const onlyToggle = $('xc-only-grabbable');
+  if (onlyToggle) onlyToggle.disabled = busy;
+  const buttons = typeof document?.querySelectorAll === 'function' ? document.querySelectorAll('[data-xc-category]') : [];
+  buttons.forEach(button => {
+    const id = Number(button.dataset?.xcCategory);
+    const active = selectedXcCategories.has(id);
+    button.disabled = busy;
+    button.className = active ? 'filter-chip is-active' : 'filter-chip';
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const f = currentXiaochanFilters();
+  const count = Number(f.onlyGrabbableNow) + f.subCategories.length;
+  const badge = $('xiaochan-filter-badge');
+  if (badge) {
+    const labels = [
+      ...(f.onlyGrabbableNow ? ['此刻可抢'] : []),
+      ...f.subCategories.map(id => XC_CATEGORY_LABELS[id]).filter(Boolean),
+    ];
+    badge.textContent = count ? `已选 ${count} 项 · ${labels.join(' / ')}` : '默认全部';
+    badge.className = count ? 'filter-badge is-active' : 'filter-badge';
+  }
+  const reset = $('reset-xiaochan-filters');
+  if (reset) {
+    reset.hidden = count === 0;
+    reset.disabled = busy;
+  }
+}
 async function api(route, value) {
   if (globalThis.mobileApp) return globalThis.mobileApp.request(route, value);
   const response = await fetch(route, value === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json', 'X-CSRF-Token':state?.csrfToken ?? ''}, body:JSON.stringify(value) });
@@ -18,7 +65,8 @@ function message(text, error = false) {
   $('message').hidden = !text; $('message').textContent = text; $('message').className = error ? 'error' : '';
 }
 const emptyIcon = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="22" r="12"/><circle cx="29" cy="22" r="12"/><path d="M19 36v6m10-6v6"/></svg>';
-const sourceName=()=> '小蚕';
+const sourceName=a=>({xiaochan:'小蚕',xiaoxiao:'晓晓',waimai:'歪麦'})[a?.source] ?? '小蚕';
+const sourceBadge=a=>{const src=a?.source==='xiaoxiao'||a?.source==='waimai'?a.source:'xiaochan';return `<span class="source-pill source-${src}">${sourceName(a)}</span>`;};
 const inventoryText=a=>a.inventory===0?'明确无名额（保留比对）':a.inventory==null || a.inventory<0?'名额未知':`接口余量 ${money(a.inventory)}（资格未核实）`;
 const confirmedMatch=m=>m.confirmed===true || m.basis==='相同美团门店 ID';
 function activityTimeText(a) {
@@ -27,20 +75,28 @@ function activityTimeText(a) {
   return `活动时段（北京时间）${value.start}–${value.end<value.start?'次日 ':''}${value.end}`;
 }
 function fullActivities(store) {
-  return store.activities.map(a => `<li><p class="activity-rule">${a.rebate == null ? '返现金额待填写' : a.rebateType === 'fixed' || a.minPay == null
+  return store.activities.map(a => `<li><p class="activity-rule">${sourceBadge(a)} ${a.rebate == null ? '返现金额待填写' : a.rebateType === 'fixed' || a.minPay == null
     ? `固定返 <strong>¥${money(a.rebate)}</strong> · 实付门槛未明确`
     : `实付满 <strong>¥${money(a.minPay)}</strong> 返 <strong>¥${money(a.rebate)}</strong>`}${a.productName ? ` · 指定商品：${esc(a.productName)}` : ''}</p><p class="activity-time">${esc(activityTimeText(a))}</p><p class="activity-detail">${esc(a.condition)} · ${inventoryText(a)}</p></li>`).join('');
 }
 function ratioActivities(store) {
-  return store.activities.map(a => `<li><p class="activity-rule">接口比例 <strong>${money(a.ratioPercent)}%</strong>${a.maxCashback == null ? '' : ` · 接口封顶 ¥${money(a.maxCashback)}`}${a.userRatioPercent == null ? '' : ` · 用户字段 ${money(a.userRatioPercent)}%`}${a.userMaxCashback == null ? '' : ` · 用户封顶 ¥${money(a.userMaxCashback)}`}</p><p class="activity-time">${esc(activityTimeText(a))}</p><p class="activity-detail">${esc(a.condition)} · ${inventoryText(a)}</p></li>`).join('');
+  return store.activities.map(a => `<li><p class="activity-rule">${sourceBadge(a)} 接口比例 <strong>${money(a.ratioPercent)}%</strong>${a.maxCashback == null ? '' : ` · 接口封顶 ¥${money(a.maxCashback)}`}${a.userRatioPercent == null ? '' : ` · 用户字段 ${money(a.userRatioPercent)}%`}${a.userMaxCashback == null ? '' : ` · 用户封顶 ¥${money(a.userMaxCashback)}`}</p><p class="activity-time">${esc(activityTimeText(a))}</p><p class="activity-detail">${esc(a.condition)} · ${inventoryText(a)}</p></li>`).join('');
 }
 function activityGroup(store,kind) {
   const title=kind==='full'?'满返 / 固定返':'比例返',render=kind==='full'?fullActivities:ratioActivities;
   const first={...store,activities:store.activities.slice(0,1)},rest={...store,activities:store.activities.slice(1)};
   return `<section class="activity-group" aria-label="${title}"><h4>${title}<span>${store.activities.length} 条活动</span></h4><ul class="activities">${render(first)}</ul>${rest.activities.length?`<details class="more-activities"><summary>展开其余 ${rest.activities.length} 条${title}活动</summary><ul class="activities">${render(rest)}</ul></details>`:''}</section>`;
 }
+function freeMealBadge(match) {
+  if (typeof bestCombination !== 'function') return '';
+  const best = bestCombination(match.full.activities, match.ratio.activities);
+  if (!best || best.status !== 'ok' || best.net > 0) return '';
+  return best.net < 0
+    ? `<span class="badge free-meal">0 元免单 · 倒赚 ¥${money(Math.abs(best.net))}</span>`
+    : '<span class="badge free-meal">0 元免单</span>';
+}
 function row(store, kind, match, index) {
-  return `<article class="store"><div>${match ? `<span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '同名待确认'}</span>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div>${match?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  return `<article class="store"><div>${match ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeMealBadge(match)}</div>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div>${match?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
   const report = demo || state?.report;
@@ -48,7 +104,7 @@ function renderList() {
   const onlyAvailable = !!$('only-available')?.checked;
   const hasRemaining = a => a?.inventoryState === 'reported_remaining' || (a?.inventoryState == null && typeof a?.inventory === 'number' && Number.isFinite(a.inventory) && a.inventory > 0);
   let rows = report ? tab === 'overlap' ? [...report.matches, ...report.candidates].map(m => ({ store:m.full, match:m })) : (tab === 'full' ? report.fullStores : report.ratioStores).map(store => ({ store })) : [];
-  rows = rows.filter(({store}) => store.name.normalize('NFKC').toLowerCase().includes(search));
+  rows = rows.filter(({store, match}) => store.name.normalize('NFKC').toLowerCase().includes(search) || (match?.ratio?.name?.normalize('NFKC').toLowerCase().includes(search) ?? false));
   const searchedCount = rows.length;
   if (onlyAvailable) {
     rows = rows.flatMap(({store, match}) => {
@@ -79,12 +135,35 @@ function renderList() {
   }
   $('result-list').innerHTML = `<div class="empty">${emptyIcon}<h3>${title}</h3><p>${detail}</p></div>`;
 }
+function renderChannelPills() {
+  const xxPill = $('pill-xiaoxiao'), wmPill = $('pill-waimai');
+  if (!xxPill || !wmPill || !state) return;
+  const hasXx = Boolean(state.credentials?.hasXiaoxiaoToken);
+  const hasWm = Boolean(state.credentials?.hasWaimaiToken);
+  xxPill.textContent = hasXx ? '晓晓 · 已配置令牌' : '晓晓 · 未配置令牌（跳过）';
+  xxPill.className = hasXx ? 'channel-pill is-ready' : 'channel-pill';
+  const cd = state.waimaiCooldown;
+  const remainingMin = cd?.nextAllowedAt > Date.now() ? Math.max(1, Math.ceil((cd.nextAllowedAt - Date.now()) / 60000)) : 0;
+  if (!hasWm) {
+    wmPill.textContent = '歪麦 · 未配置令牌（跳过）';
+    wmPill.className = 'channel-pill';
+  } else if (remainingMin > 0) {
+    wmPill.textContent = `歪麦 · 45分防封冷却（剩 ${remainingMin} 分，复用缓存）`;
+    wmPill.className = 'channel-pill is-cooldown';
+  } else {
+    wmPill.textContent = '歪麦 · 已配置令牌（可拉取）';
+    wmPill.className = 'channel-pill is-ready';
+  }
+  if ($('edit-credentials')) $('edit-credentials').disabled = !!state.busy;
+}
 function renderQueryControls() {
   const location = state.location;
   const wait = Math.max(0, Math.ceil((state.nextAllowedAt - Date.now()) / 1000));
   $('query').disabled = state.busy || !!locationOperation || wait > 0 || !location;
   $('query').firstChild.textContent = state.busy ? '正在查询…' : wait ? `${wait} 秒后可查询` : '查询重合商家';
   $('query-hint').textContent = state.busy ? state.progress || '正在获取活动名单…' : wait ? '稍作等待，减少接口压力' : '手动查询 · 不会自动刷新接口';
+  renderChannelPills();
+  renderXiaochanFilters();
 }
 function render() {
   if (!state) return;
@@ -103,30 +182,19 @@ function render() {
   $('demo-banner').hidden = !demo;
   $('scope-note').hidden = !report || !!demo;
   if (report && !demo) {
-    const limit = report.context?.pages ?? '未知';
-    const fullRead = report.notes.find(n => n.startsWith('full：成功读取'))?.match(/成功读取 (\d+) 页/)?.[1];
-    const ratioRead = report.notes.find(n => n.startsWith('ratio：成功读取'))?.match(/成功读取 (\d+) 页/)?.[1];
-    const stopReason = kind => {
-      const line = report.notes.find(n => n.startsWith(kind + '：') && !n.includes('成功读取'));
-      if (!line) return '';
-      if (line.includes('重复页面')) return '（重复页停止）';
-      if (line.includes('内容重复')) return '（重复页已跳过）';
-      if (line.includes('未提供下一页游标')) return '（接口无下一页游标）';
-      if (line.includes('返回空页')) return '（接口返回空页）';
-      if (line.includes('游标重复')) return '（分页游标重复）';
-      if (/不足 \d+ 条/.test(line)) return '（响应不足一页，停止）';
-      return '';
-    };
-    const legacyActual = fullRead != null && ratioRead != null ? '本次实际读取：满返 ' + fullRead + '/' + limit + ' 页' + stopReason('full') + '；比例返 ' + ratioRead + '/' + limit + ' 页' + stopReason('ratio') + '。' : '';
-    const stops = { upstream_end: '上游明确无下一页', page_limit: '达到本次请求上限，非全部商家', empty_page: '返回空页', short_page: '响应不足一页', missing_cursor: '未提供下一页游标', no_progress: '连续两次无新增门店', waf: '上游拦截', auth_required:'要求登录或身份校验', not_requested:'尚未请求', error: '请求失败' };
-    const actual = report.pagination ? ['full', 'ratio'].map(kind => {
-      const stats = report.pagination[kind];
-      return !stats ? `${kind === 'full' ? '满返' : '比例返'}未请求` : `${kind === 'full' ? '满返' : '比例返'}：计划最多 ${stats.plannedPages} 页，实际请求 ${stats.requests} 次，${stats.uniquePages} 个不同内容页，${stats.duplicatePages} 个重复响应，新增 ${stats.stores} 家；保留无名额 ${stats.retainedSoldOut??0} 条、名额未知 ${stats.retainedUnknownInventory??0} 条（${stops[stats.stopReason] || '停止原因未知'}）`;
-    }).join('；') + '。' + (report.pagination.full?.excludedProductItems ? `另有 ${report.pagination.full.excludedProductItems} 条商品活动未提供实付门槛，未纳入满返比对。` : '') : legacyActual;
+    const stops = { upstream_end: '上游明确无下一页', page_limit: '达到本次请求上限，非全部商家', empty_page: '返回空页', short_page: '响应不足一页', missing_cursor: '未提供下一页游标', no_progress: '连续两次无新增门店', distance_limit: '超出 5km 配送半径自动停页', cooldown_cached: '45 分钟防封冷却复用缓存', cooldown_skipped: '45 分钟防封冷却跳过', token_missing: '未配置令牌跳过', waf: '上游拦截', auth_required:'要求登录或令牌失效', not_requested:'尚未请求', error: '请求失败' };
+    const channelLabel = { full: '小蚕满返', ratio: '小蚕比例返', xiaoxiao: '晓晓优选', waimai: '歪麦霸王餐' };
+    const actual = report.pagination ? Object.entries(report.pagination).map(([kind, stats]) => {
+      const label = channelLabel[kind] || kind;
+      if (stats.stopReason === 'cooldown_cached') return `${label}：命中 45 分钟防封冷却，已复用上次缓存（满返 ${stats.fullStores ?? 0} 家 / 比例返 ${stats.ratioStores ?? 0} 家）`;
+      if (stats.stopReason === 'cooldown_skipped' || stats.stopReason === 'token_missing') return `${label}：${stops[stats.stopReason]}`;
+      return `${label}：请求 ${stats.requests} 次，取得 ${stats.stores} 家（${stops[stats.stopReason] || stats.stopReason || '停止原因未知'}）`;
+    }).join('；') + '。' : '';
     const scopeKey = state.attempt?.context?.queryId ?? state.attempt?.generatedAt ?? report.context?.queryId ?? report.generatedAt;
     if (scopeNoticeKey !== scopeKey) { $('scope-note').open = false; scopeNoticeKey = scopeKey; }
-    $('scope-summary').textContent = !state.resultMatchesLocation ? '历史结果，与当前位置不同 · 采集范围与统计' : '采集范围与统计 · 有限样本，非全量';
-    $('scope-detail').textContent = [!state.resultMatchesLocation ? '以下为历史结果，不对应当前设置的位置。重新查询后才会更新。' : '', report.status === 'partial' ? '本次取得了部分名单，重合结论可能漏项。具体原因见上方提醒。' : '这是一次有限样本，不保证全量。增加页数不会扩大配送半径；重复内容不会增加商家数。接口比例未核对到账口径，不能据此保证实际返现。', actual, report.notes.find(n=>n.startsWith('小蚕上游距离排序')) || '', '上游未返回的活动无法恢复；时间未提供不代表全天有效。'].filter(Boolean).join(' ');
+    const filterSummary = describeXiaochanFilters(report.context?.xiaochanFilters);
+    $('scope-summary').textContent = !state.resultMatchesLocation ? '历史结果，与当前位置不同 · 采集范围与统计' : filterSummary ? '采集范围与统计 · 已启用小蚕上游筛选（有限样本）' : '采集范围与统计 · 有限样本，非全量';
+    $('scope-detail').textContent = [!state.resultMatchesLocation ? '以下为历史结果，不对应当前设置的位置。重新查询后才会更新。' : '', filterSummary ? `本次小蚕满返上游筛选：${filterSummary}（仅作用于小蚕满返，不代表未筛选全量）。` : '', report.status === 'partial' ? '本次取得了部分名单，重合结论可能漏项。具体原因见上方提醒。' : '这是一次有限样本，不保证全量；已自动过滤闪购与非美团活动。', actual, '歪麦内置 45 分钟防封硬冷却；时间未提供不代表全天有效。'].filter(Boolean).join(' ');
   }
   const attempt = state.attempt;
   const errors = !demo && attempt ? attempt.errors || [] : [];
@@ -134,8 +202,8 @@ function render() {
   $('attempt').className = partialAttempt ? 'notice warning' : 'notice error';
   $('attempt').setAttribute('role', partialAttempt ? 'status' : 'alert');
   $('attempt').hidden = !errors.length && !attempt?.persistenceError || !!demo;
-  const attemptStats = attempt?.pagination ? Object.entries(attempt.pagination).map(([kind,s])=>`${({full:'小蚕满返',ratio:'小蚕比例返'})[kind] || kind}：计划最多 ${s.plannedPages} 页 / 实际请求 ${s.requests} 次 / 有效门店 ${s.stores} 家 / ${s.partial?'部分样本':'上游已结束'} / 停止：${({waf:'上游拦截',auth_required:'要求登录或身份校验',error:'请求失败',page_limit:'达到上限，非全量',empty_page:'空页',upstream_end:'上游明确结束',no_progress:'无新增',missing_cursor:'缺少游标',short_page:'不足一页'})[s.stopReason] || s.stopReason}`).join('；') : '';
-  const formatAttemptError = e => `${({full:'小蚕实付满返', ratio:'小蚕比例返', query:'查询'})[e.source] || e.source}：${e.message}${e.upstreamCode ? `（上游业务码 ${e.upstreamCode}）` : ''}${e.upstreamMessage ? `：${e.upstreamMessage}` : ''}`;
+  const attemptStats = attempt?.pagination ? Object.entries(attempt.pagination).map(([kind,s])=>`${({full:'小蚕满返',ratio:'小蚕比例返',xiaoxiao:'晓晓优选',waimai:'歪麦霸王餐'})[kind] || kind}：计划最多 ${s.plannedPages ?? '-'} 页 / 实际请求 ${s.requests} 次 / 有效门店 ${s.stores} 家 / ${s.partial?'部分样本':'上游已结束'} / 停止：${({waf:'上游拦截',auth_required:'要求登录或令牌失效',error:'请求失败',page_limit:'达到上限，非全量',empty_page:'空页',upstream_end:'上游明确结束',no_progress:'无新增',distance_limit:'超 5km 停页',cooldown_cached:'45分冷却复用缓存',cooldown_skipped:'45分冷却跳过',token_missing:'未配置令牌',missing_cursor:'缺少游标',short_page:'不足一页'})[s.stopReason] || s.stopReason}`).join('；') : '';
+  const formatAttemptError = e => `${({full:'小蚕实付满返', ratio:'小蚕比例返', xiaoxiao:'晓晓优选', waimai:'歪麦霸王餐', query:'查询'})[e.source] || e.source}：${e.message}${e.upstreamCode ? `（上游业务码 ${e.upstreamCode}）` : ''}${e.upstreamMessage ? `：${e.upstreamMessage}` : ''}`;
   const keptHistory = errors.length && state.report && attempt?.generatedAt !== state.report.generatedAt;
   const attemptText = errors.map(formatAttemptError).join('；') + (attempt?.persistenceError ? '；' + attempt.persistenceError : '') + (keptHistory ? '。未覆盖上次结果，以下仍为历史名单。' : '');
   const fullAttemptDetail = [attemptText, attemptStats].filter(Boolean).join(' ');
@@ -161,7 +229,7 @@ function render() {
   const hasExtraDetails = !partialAttempt && Boolean(fullAttemptDetail) && (Boolean(attemptStats) || isWafBlocked || primaryErrors.length !== errors.length);
   const attemptKey = attempt?.context?.queryId ?? attempt?.generatedAt;
   if (attemptNoticeKey !== attemptKey) { $('attempt-details').open = false; attemptNoticeKey = attemptKey; }
-  $('attempt-summary').textContent = partialAttempt ? '部分活动查询失败，名单可能不完整' : '查看错误详情与请求统计';
+  $('attempt-summary').textContent = partialAttempt ? '部分渠道或活动查询异常，名单可能不完整' : '查看错误详情与请求统计';
   $('attempt-details').hidden = partialAttempt ? false : !hasExtraDetails;
   $('attempt-detail').textContent = (partialAttempt || hasExtraDetails) ? fullAttemptDetail : '';
   $('attempt-critical').hidden = !!partialAttempt;
@@ -170,10 +238,10 @@ function render() {
   const counts = report?.counts;
   $('query-summary').hidden=!report;
   if(report){
-    const label=report.source==='demo'?'虚构演示':state.busy?'正在查询，以下为已保存名单':attempt?.status==='blocked'?'上次保存的小蚕名单':report.legacyProjection?'历史小蚕名单':'本次小蚕名单';
-    $('query-summary').textContent=label+'：满返 '+counts.fullStores+' 家，比例返 '+counts.ratioStores+' 家；确认重合 '+counts.confirmed+' 家，同名待确认 '+counts.candidatePairs+' 对。'+(report.status==='partial'?'名单不完整，详见采集范围。':'');
+    const label=report.source==='demo'?'虚构演示':state.busy?'正在查询，以下为已保存名单':attempt?.status==='blocked'?'上次保存的名单':report.legacyProjection?'历史名单':'本次多平台名单';
+    $('query-summary').textContent=label+'：满返 '+counts.fullStores+' 家，比例返 '+counts.ratioStores+' 家；确认重合 '+counts.confirmed+' 家，跨平台/同名待核对 '+counts.candidatePairs+' 对。'+(report.status==='partial'?'部分渠道异常，详见上方提醒。':'');
   }
-  $('count-overlap').textContent = counts ? `${counts.confirmed} 家确认 / ${counts.candidatePairs} 对待确认` : '0';
+  $('count-overlap').textContent = counts ? `${counts.confirmed} 家确认 / ${counts.candidatePairs} 对待核对` : '0';
   $('count-full').textContent = counts?.fullStores ?? 0;
   $('count-ratio').textContent = counts?.ratioStores ?? 0;
   $('coverage').hidden = !report;
@@ -185,6 +253,7 @@ async function refresh() {
   try { state = await api('/api/state'); $('retry-connect').hidden=true; if(!connected){message('');connected=true;} if (localError) { message(globalThis.mobileApp ? '手机本地数据已恢复' : '本地服务已恢复'); localError = ''; } render(); if (state.busy) poll(); }
   catch (e) { localError = e.message; $('retry-connect').hidden=false; message(globalThis.mobileApp ? '手机本地存储暂不可用，请稍后重试。' : '服务暂未连接，可能正在唤醒。请稍后点击重试；本地使用时请确认启动窗口仍在运行。', true); }
 }
+globalThis.mobileAppRefresh = refresh;
 async function poll() {
   if (polling) return; polling = true;
   try {
@@ -208,23 +277,82 @@ $('import-location').onclick = async () => {
   try { state = await api('/api/import-location', {}); $('location-form').hidden = true; message('已导入旧 PoC 位置，旧配置未修改。'); render(); }
   catch(e) { message(e.message, true); }
 };
+if ($('edit-credentials')) {
+  $('edit-credentials').addEventListener('click', async () => {
+    if (state?.busy) return;
+    if (globalThis.mobileApp?.openSettings) {
+      try { await globalThis.mobileApp.openSettings(); await refresh(); } catch (e) { message(e.message, true); }
+      return;
+    }
+    const form = $('credentials-form');
+    if (!form) return;
+    form.hidden = !form.hidden;
+    if (!form.hidden) { form.reset(); form.elements.xiaoxiaoToken?.focus(); }
+  });
+}
+if ($('cancel-credentials')) $('cancel-credentials').onclick = () => { $('credentials-form').hidden = true; $('edit-credentials')?.focus(); };
+if ($('credentials-form')) {
+  $('credentials-form').addEventListener('submit', async event => {
+    event.preventDefault(); if (state?.busy) return;
+    const form = event.currentTarget;
+    const payload = { xiaoxiaoToken: form.elements.xiaoxiaoToken.value, waimaiToken: form.elements.waimaiToken.value };
+    try { state = await api('/api/credentials', payload); form.reset(); form.hidden = true; message('渠道令牌已加密/保存在本机，下次查询生效。'); render(); }
+    catch (e) { message(e.message, true); }
+  });
+}
+if ($('clear-xiaoxiao-token')) {
+  $('clear-xiaoxiao-token').onclick = async () => {
+    if (state?.busy) return;
+    try { state = await api('/api/credentials', { clearXiaoxiao: true }); message('已清空晓晓令牌。'); render(); }
+    catch (e) { message(e.message, true); }
+  };
+}
+if ($('clear-waimai-token')) {
+  $('clear-waimai-token').onclick = async () => {
+    if (state?.busy) return;
+    try { state = await api('/api/credentials', { clearWaimai: true }); message('已清空歪麦令牌。'); render(); }
+    catch (e) { message(e.message, true); }
+  };
+}
 $('query').onclick = async () => {
   $('query').disabled = true; demo = null; message('');
-  try { state = await api('/api/query', { pages:Number($('pages').value), locationKey:state.locationKey }); render(); poll(); }
+  try { state = await api('/api/query', { pages:Number($('pages').value), locationKey:state.locationKey, xiaochanFilters:currentXiaochanFilters() }); render(); poll(); }
   catch(e) { message(e.message, true); await refresh(); }
 };
+if ($('xc-only-grabbable')) $('xc-only-grabbable').addEventListener('change', renderXiaochanFilters);
+if (typeof document?.querySelectorAll === 'function') {
+  document.querySelectorAll('[data-xc-category]').forEach(button => {
+    button.onclick = () => {
+      if (state?.busy) return;
+      const id = Number(button.dataset?.xcCategory);
+      if (![4, 10, 3].includes(id)) return;
+      if (selectedXcCategories.has(id)) selectedXcCategories.delete(id);
+      else selectedXcCategories.add(id);
+      renderXiaochanFilters();
+    };
+  });
+}
+if ($('reset-xiaochan-filters')) {
+  $('reset-xiaochan-filters').onclick = () => {
+    if (state?.busy) return;
+    if ($('xc-only-grabbable')) $('xc-only-grabbable').checked = false;
+    selectedXcCategories.clear();
+    renderXiaochanFilters();
+  };
+}
+renderXiaochanFilters();
 $('demo').onclick = async () => { try { demo = await api('/api/demo'); $('search').value = ''; message(''); render(); } catch(e) { message(e.message, true); } };
 $('leave-demo').onclick = () => { demo = null; $('search').value = ''; render(); };
 $('search').addEventListener('input', renderList);
 if ($('only-available')) $('only-available').addEventListener('change', renderList);
 document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { tab = button.dataset.tab; $('search').value = ''; render(); });
-setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && state.nextAllowedAt > Date.now() - 1500) renderQueryControls(); }, 250);
+setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && (state.nextAllowedAt > Date.now() - 1500 || state.waimaiCooldown?.nextAllowedAt > Date.now() - 1500)) renderQueryControls(); }, 250);
 refresh();
 
 function calculatorMarkup(match,index){
  const best=bestCombination(match.full.activities,match.ratio.activities);
  const options=(items,chosen,kind)=>items.map((a,i)=>`<option value="${i}"${i===chosen?' selected':''}>${i+1}. ${sourceName(a)} · ${kind==='ratio'?(a.ratioPercent==null?'比例待填写':money(a.ratioPercent)+'%')+' / 封顶¥'+money(a.maxCashback):(a.rebateType==='fixed'||a.minPay==null?'固定返¥'+money(a.rebate):'满¥'+money(a.minPay)+'返¥'+money(a.rebate))} · ${esc(a.condition??'条件未提供')} · ${inventoryText(a)}</option>`).join('');
- return `<section class="calculator" id="calc-${index}" aria-label="返后净支出计算器"><label>订单实付（元）<input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="请输入实际支付金额"></label><output class="net" aria-live="polite"></output><details><summary>切换活动 / 填写缺失值</summary><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><button type="button" class="text-button" data-reset>恢复自动最优组合</button></details><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与金额试算，不代表可报名；不判断能否叠加，不保证到账。同名候选未确认是同一门店。</p></section>`;
+ return `<section class="calculator" id="calc-${index}" aria-label="返后净支出计算器"><label>订单实付（元）<input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="请输入实际支付金额"></label><output class="net" aria-live="polite"></output><details><summary>切换活动 / 填写缺失值</summary><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><button type="button" class="text-button" data-reset>恢复自动最优组合</button></details><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与金额试算，不代表可报名；不判断能否叠加，不保证到账。跨平台候选未确认是同一门店。</p></section>`;
 }
 function bindCalculator(match,index){
  const panel=$('calc-'+index),field=k=>panel.querySelector(`[data-field="${k}"]`);
@@ -238,8 +366,12 @@ function bindCalculator(match,index){
  function update(){
   const pay=value('pay');
   if(automatic){const full=match.full.activities.map((_,i)=>activity('full',i)),ratio=match.ratio.activities.map((_,i)=>activity('ratio',i));const best=bestCombination(full,ratio,pay??NaN);if(best){field('full').value=best.fullIndex;field('ratio').value=best.ratioIndex;}refill();}
-  const result=calculate(activity('full'),activity('ratio'),pay??NaN);
-  panel.querySelector('output').textContent=result.status==='ok'?`返后预计净支出 ¥${money(result.net)} = 实付 ¥${money(result.pay)} − 满返 ¥${money(result.fullRebate)} − 比例返 ¥${money(result.ratioRebate)}`:result.message;
+  const fullAct=activity('full'),ratioAct=activity('ratio');
+  const result=calculate(fullAct,ratioAct,pay??NaN);
+  const commonTime=typeof overlapTimeRange==='function'?overlapTimeRange(fullAct,ratioAct):null;
+  const freeHint=result.status==='ok'&&result.net<=0?(result.net<0?`（0 元免单 · 倒赚 ¥${money(Math.abs(result.net))}）`:'（0 元免单）'):'';
+  const timeHint=commonTime?` · 公共时段 ${commonTime}`:'';
+  panel.querySelector('output').textContent=result.status==='ok'?`返后预计净支出 ¥${money(result.net)}${freeHint} = 实付 ¥${money(result.pay)} − 满返 ¥${money(result.fullRebate)} − 比例返 ¥${money(result.ratioRebate)}${timeHint}`:result.message;
  }
  field('pay').addEventListener('input',update);
  for(const kind of ['full','ratio'])field(kind).addEventListener('change',()=>{automatic=false;refill(kind);update();});

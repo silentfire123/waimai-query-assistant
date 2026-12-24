@@ -1,11 +1,42 @@
-// 只读采集与比对核心（兼容原 PoC CLI）: 小蚕美团比例返 × 小蚕美团实付满返。Node.js 20+，无依赖。
-// 请求头参考 lyrric/xiaochan 3eb3bd3；满返feed＋比例返专用接口于2026-11-17匿名实测；不使用作者身份。
+// 只读采集与比对核心（兼容原 PoC CLI）: 小蚕 + 晓晓优选 + 歪麦霸王餐（美团满返 × 比例返）。Node.js 20+，无依赖。
+// 请求头参考 lyrric/xiaochan 3eb3bd3；晓晓/歪麦与跨平台匹配参考 zhexuan666777888/xiaochan；不使用作者身份。
 import { md5, randomUUID, getConfig, readLegacyLocation, readResourceJson, fetchUpstream as fetch } from './platform.mjs';
+import { matchCrossPlatformCandidate, isFlashPurchase } from './matcher.mjs';
 
 const VERSION = '3.21.7.82';
 const FEED_METHOD = 'FusionService.GetFeedPromotions';
 const RATIO_METHOD = 'FusionService.GetMeiTuanPromotions';
 const PAGE_SIZE = 30;
+export const XIAOCHAN_SUB_CATEGORY_LABELS = Object.freeze({ 4: '小吃', 10: '饮品', 3: '面包甜点' });
+export const XIAOCHAN_SUB_CATEGORY_IDS = Object.freeze([4, 10, 3]);
+export function normalizeXiaochanFilters(input, { strict = false } = {}) {
+  if (input == null) return { onlyGrabbableNow: false, subCategories: [] };
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    if (strict) throw new Error('小蚕筛选参数格式无效');
+    return { onlyGrabbableNow: false, subCategories: [] };
+  }
+  if (strict && input.onlyGrabbableNow !== undefined && typeof input.onlyGrabbableNow !== 'boolean') {
+    throw new Error('「仅拉此刻可抢」开关参数须为布尔值');
+  }
+  const onlyGrabbableNow = input.onlyGrabbableNow === true;
+  const subCategories = [];
+  if (input.subCategories !== undefined) {
+    if (!Array.isArray(input.subCategories)) {
+      if (strict) throw new Error('品类筛选参数须为数组');
+    } else {
+      const seen = new Set();
+      for (const item of input.subCategories) {
+        const n = typeof item === 'number' && Number.isInteger(item) ? item : null;
+        if (n == null || !XIAOCHAN_SUB_CATEGORY_IDS.includes(n)) {
+          if (strict) throw new Error('品类筛选仅支持小吃（4）、饮品（10）和面包甜点（3）');
+          continue;
+        }
+        if (!seen.has(n)) { seen.add(n); subCategories.push(n); }
+      }
+    }
+  }
+  return { onlyGrabbableNow, subCategories };
+}
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\s·・、，,。._/\\|—-]+/g, '');
 const number = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
@@ -18,25 +49,38 @@ const inventoryState = value => inventory(value) === 0 ? 'sold_out' : inventory(
 const escape = value => String(value ?? '—').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const upstreamMessage = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[A-Za-z0-9+/_=-]{24,}/g, '<REDACTED>').replace(/\s+/g, ' ').trim().slice(0, 160);
 
+const parseDistanceMeters = value => {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.round(value);
+  if (typeof value !== 'string') return null;
+  const s = value.trim().toLowerCase();
+  if (!s) return null;
+  if (s.endsWith('km')) { const v = Number(s.slice(0, -2).trim()); return Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) : null; }
+  if (s.endsWith('m')) { const v = Number(s.slice(0, -1).trim()); return Number.isFinite(v) && v >= 0 ? Math.round(v) : null; }
+  const v = Number(s);
+  return Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+};
+
 // 只接纳接口明确返回的活动时刻；营业时间、缺失值和相同时刻不推断成全天。
 function activityTime(row) {
-  const clock=(value,end=false)=>{
-    if(typeof value!=='string'||!/^\d{1,2}:\d{2}$/.test(value))return null;
-    const [hour,minute]=value.split(':').map(Number);
-    if(minute>59||hour>23&&!(end&&hour===24&&minute===0))return null;
-    return String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
+  const clock = (value, end = false) => {
+    if (typeof value !== 'string' || !/^\d{1,2}:\d{2}$/.test(value)) return null;
+    const [hour, minute] = value.split(':').map(Number);
+    if (minute > 59 || hour > 23 && !(end && hour === 24 && minute === 0)) return null;
+    return String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
   };
-  const start=clock(row.start_time_hour),end=clock(row.end_time_hour,true);
-  return start&&end&&start!==end ? {start,end,overnight:end<start,timeZone:'Asia/Shanghai'} : null;
+  const start = clock(row.start_time_hour), end = clock(row.end_time_hour, true);
+  return start && end && start !== end ? { start, end, overnight: end < start, timeZone: 'Asia/Shanghai' } : null;
 }
 
 function fullRows(items) {
   return items.filter(p => Number(p.meituan_status) === 1 && p.store?.name
+    && !isFlashPurchase({ name: p.store.name })
     && amount(p.meituan_user_rebate) > 0).map(p => ({
       name: p.store.name, source: 'xiaochan',
       xiaochanStoreId: id(p.store.store_id), // 不能和 wm_poi_id 跨命名空间比较。
       meituanPoiId: id(p.meituan_poi_id ?? p.store.meituan_poi_id ?? p.store.wm_poi_id),
       promotionId: id(p.promotion_id),
+      distanceMeters: parseDistanceMeters(p.store.distance ?? p.distance ?? p.delivery_distance),
       rebateType: amount(p.meituan_order_money) > 0 ? 'threshold' : 'fixed',
       minPay: amount(p.meituan_order_money) > 0 ? Number(p.meituan_order_money) / 100 : null,
       productName: typeof p.store_product?.name === 'string' ? p.store_product.name.trim() : null,
@@ -48,10 +92,11 @@ function fullRows(items) {
 }
 
 function ratioRows(items) {
-  return items.filter(p => p.name).flatMap(p => (p.plan_activity_info_list ?? [])
+  return items.filter(p => p.name && !isFlashPurchase({ name: p.name })).flatMap(p => (p.plan_activity_info_list ?? [])
     .filter(a => amount(a.ratio) > 0)
     .map(a => ({
       name: p.name, source: 'xiaochan', meituanPoiId: id(p.wm_poi_id), eventId: id(a.poi_event_id),
+      distanceMeters: parseDistanceMeters(p.delivery_distance ?? p.distance),
       ratioRaw: Number(a.ratio),
       ratioPercent: Number(a.ratio) / 100, // 参考客户端：原值 600 -> 显示 6%，不是 600%。
       userRatioPercent: number(a.user_ratio) == null ? null : Number(a.user_ratio) / 100,
@@ -63,49 +108,62 @@ function ratioRows(items) {
     })));
 }
 
-// 只有同命名空间的可靠 ID 才能连通。歪麦 ID 仅用于已筛选的美团活动。
+// 只有同命名空间的可靠 ID 才能连通。各平台内部 ID 仅在各自命名空间内使用。
 const identityTokens = row => [id(row.meituanPoiId) ? `mt:${id(row.meituanPoiId)}` : null,
   row.source === 'waimai' && id(row.waimaiStoreId) ? `wm:${id(row.waimaiStoreId)}` : null,
+  row.source === 'xiaoxiao' && id(row.xiaoxiaoStoreId) ? `xx:${id(row.xiaoxiaoStoreId)}` : null,
   row.source === 'xiaochan' && id(row.xiaochanStoreId) ? `xc:${id(row.xiaochanStoreId)}` : null].filter(Boolean);
 function storeKeys(rows) {
   // 若一条内部 ID 链指向多个美团分店，整条内部链不作同店证据，避免传递误合并。
   const build = ignored => {
     const parent = new Map();
-    const root = key => { if (!parent.has(key)) parent.set(key,key); let r=key; while(parent.get(r)!==r)r=parent.get(r); while(parent.get(key)!==r){const next=parent.get(key);parent.set(key,r);key=next;} return r; };
-    for(const row of rows){const tokens=identityTokens(row).filter(t=>!ignored.has(t));for(const t of tokens)parent.set(root(t),root(tokens[0]));}
-    return {parent,root};
+    const root = key => { if (!parent.has(key)) parent.set(key, key); let r = key; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(key) !== r) { const next = parent.get(key); parent.set(key, r); key = next; } return r; };
+    for (const row of rows) { const tokens = identityTokens(row).filter(t => !ignored.has(t)); for (const t of tokens) parent.set(root(t), root(tokens[0])); }
+    return { parent, root };
   };
-  const first=build(new Set()), components=new Map(), ignored=new Set();
-  for(const token of first.parent.keys()){const r=first.root(token);if(!components.has(r))components.set(r,[]);components.get(r).push(token);}
-  for(const tokens of components.values())if(tokens.filter(t=>t.startsWith('mt:')).length>1)for(const t of tokens)if(!t.startsWith('mt:'))ignored.add(t);
-  const {root}=build(ignored);
-  return row => {const tokens=identityTokens(row).filter(t=>!ignored.has(t));return tokens.length ? root(tokens[0]) : `name:${row.source}:${normalize(row.name)}`;};
+  const first = build(new Set()), components = new Map(), ignored = new Set();
+  for (const token of first.parent.keys()) { const r = first.root(token); if (!components.has(r)) components.set(r, []); components.get(r).push(token); }
+  for (const tokens of components.values()) if (tokens.filter(t => t.startsWith('mt:')).length > 1) for (const t of tokens) if (!t.startsWith('mt:')) ignored.add(t);
+  const { root } = build(ignored);
+  return row => { const tokens = identityTokens(row).filter(t => !ignored.has(t)); return tokens.length ? root(tokens[0]) : `name:${row.source}:${normalize(row.name)}`; };
 }
-function groupStores(rows, keyOf=storeKeys(rows)) {
+function groupStores(rows, keyOf = storeKeys(rows)) {
   const stores = new Map();
   for (const row of rows) {
-    const key=keyOf(row);
-    if (!stores.has(key)) stores.set(key, { name: row.name, meituanPoiId: id(row.meituanPoiId), activities: [] });
+    const key = keyOf(row);
+    if (!stores.has(key)) stores.set(key, { name: row.name, meituanPoiId: id(row.meituanPoiId), distanceMeters: row.distanceMeters ?? null, activities: [] });
     const store = stores.get(key);
     store.meituanPoiId ??= id(row.meituanPoiId);
+    if (store.distanceMeters == null && Number.isFinite(row.distanceMeters)) store.distanceMeters = row.distanceMeters;
     if (!store.activities.some(a => JSON.stringify(a) === JSON.stringify(row))) store.activities.push(row);
   }
   return [...stores.values()];
 }
 
 export function compare(fullItems, ratioItems, channelActivities = {}) {
-  const fullRowsAll=[...fullRows(fullItems), ...(channelActivities.full ?? [])];
-  const ratioRowsAll=[...ratioRows(ratioItems), ...(channelActivities.ratio ?? [])];
-  const keyOf=storeKeys([...fullRowsAll,...ratioRowsAll]);
-  const fullStores = groupStores(fullRowsAll,keyOf), ratioStores = groupStores(ratioRowsAll,keyOf);
+  const cleanExtra = rows => (rows ?? []).filter(a => a && a.name && !isFlashPurchase(a));
+  const fullRowsAll = [...fullRows(fullItems), ...cleanExtra(channelActivities.full)];
+  const ratioRowsAll = [...ratioRows(ratioItems), ...cleanExtra(channelActivities.ratio)];
+  const keyOf = storeKeys([...fullRowsAll, ...ratioRowsAll]);
+  const fullStores = groupStores(fullRowsAll, keyOf), ratioStores = groupStores(ratioRowsAll, keyOf);
   const matches = [], candidates = [];
-  for (const full of fullStores) for(const ratio of ratioStores) {
-    const conflicting=full.meituanPoiId && ratio.meituanPoiId && full.meituanPoiId!==ratio.meituanPoiId;
-    if(conflicting)continue;
-    const exact=keyOf(full.activities[0])===keyOf(ratio.activities[0]) && !keyOf(full.activities[0]).startsWith('name:');
-    const pair={full,ratio,combinations:[...new Set(full.activities.flatMap(f=>ratio.activities.map(r=>`${f.source}×${r.source}`)))]};
-    if(exact)matches.push({...pair,confirmed:true,basis:full.meituanPoiId && ratio.meituanPoiId ? '相同美团门店 ID' : '相同来源门店 ID（美团活动）'});
-    else if(normalize(full.name)===normalize(ratio.name))candidates.push({...pair,confirmed:false,basis:'完整店名相同，待核对门店'});
+  for (const full of fullStores) for (const ratio of ratioStores) {
+    const conflicting = full.meituanPoiId && ratio.meituanPoiId && full.meituanPoiId !== ratio.meituanPoiId;
+    if (conflicting) continue;
+    const exact = keyOf(full.activities[0]) === keyOf(ratio.activities[0]) && !keyOf(full.activities[0]).startsWith('name:');
+    const pair = { full, ratio, combinations: [...new Set(full.activities.flatMap(f => ratio.activities.map(r => `${f.source}×${r.source}`)))] };
+    if (exact) {
+      matches.push({ ...pair, confirmed: true, basis: full.meituanPoiId && ratio.meituanPoiId ? '相同美团门店 ID' : '相同来源门店 ID（美团活动）' });
+      continue;
+    }
+    const candidate = matchCrossPlatformCandidate(full.name, ratio.name);
+    if (candidate.matched) {
+      candidates.push({
+        ...pair,
+        confirmed: false,
+        basis: candidate.basis,
+      });
+    }
   }
   return {
     counts: { fullStores: fullStores.length, ratioStores: ratioStores.length, confirmed: matches.length, candidatePairs: candidates.length },
@@ -182,16 +240,17 @@ async function call(service, method, body, city, auth, listKey = 'feed_items', s
   let json;
   try { json = JSON.parse(text); } catch { throw new Error('上游未返回 JSON；未获取到活动数据'); }
   if (json.status?.code != null && Number(json.status.code) !== 0) {
-    const code=Number(json.status.code), reason=upstreamMessage(json.status.msg);
-    const authRequired=/登录|登陆|鉴权|login|unauth|token/i.test(reason);
-    throw Object.assign(new Error(authRequired ? '上游要求登录或身份校验，已停止本轮网关请求' : `上游业务错误 ${code}，已停止本类别`), {code:authRequired?'UPSTREAM_AUTH':'UPSTREAM_BUSINESS',upstreamCode:code,...(!authRequired&&reason?{upstreamMessage:reason}:{})});
+    const code = Number(json.status.code), reason = upstreamMessage(json.status.msg);
+    const authRequired = /登录|登陆|鉴权|login|unauth|token/i.test(reason);
+    throw Object.assign(new Error(authRequired ? '上游要求登录或身份校验，已停止本轮网关请求' : `上游业务错误 ${code}，已停止本类别`), { code: authRequired ? 'UPSTREAM_AUTH' : 'UPSTREAM_BUSINESS', upstreamCode: code, ...(!authRequired && reason ? { upstreamMessage: reason } : {}) });
   }
   if (!Array.isArray(json[listKey])) throw new Error(`上游缺少 ${listKey} 数组，响应结构需要重新核对`);
   return json;
 }
 
-export async function queryLive(pages=20, { location, log = console.log, pause=sleep } = {}) {
+export async function queryLive(pages = 20, { location, log = console.log, pause = sleep, xiaochanFilters } = {}) {
   if (!Number.isInteger(pages) || pages < 1 || pages > 20) throw new Error('页数必须为 1 到 20 的整数');
+  const filters = normalizeXiaochanFilters(xiaochanFilters, { strict: true });
   let addr = location;
   if (!addr) {
     addr = await readLegacyLocation();
@@ -200,33 +259,50 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
   const auth = identity();
   // 满返分页依赖会话上下文；逐请求更换会话会重新返回首批门店。
   const sessionId = randomUUID();
-  log(auth.mode === 'anonymous' ? '满返 feed＋比例返专用接口；匿名查询（不代表已登录），本轮最多各查询 '+pages+' 页。' : '满返 feed＋比例返专用接口；仅使用本地提供的本人标识，完整登录态仍未验证。');
+  const activeFilterParts = [
+    ...(filters.onlyGrabbableNow ? ['仅拉此刻可抢（已开抢且有余量）'] : []),
+    ...(filters.subCategories.length ? [`品类：${filters.subCategories.map(c => XIAOCHAN_SUB_CATEGORY_LABELS[c]).join('、')}`] : []),
+  ];
+  log((auth.mode === 'anonymous' ? '满返 feed＋比例返专用接口；匿名查询（不代表已登录），本轮最多各查询 ' + pages + ' 页' : '满返 feed＋比例返专用接口；仅使用本地提供的本人标识，完整登录态仍未验证') + (activeFilterParts.length ? `；小蚕满返筛选：${activeFilterParts.join('，')}。` : '。'));
   const full = [], ratio = [], errors = [], coverage = [];
-  const pagination = Object.fromEntries(['full','ratio'].map(kind=>[kind,{ plannedPages: pages, requests: 0, uniquePages: 0, duplicatePages: 0,
+  const fullCategoryFilter = [
+    'rebate_type:1',
+    ...(filters.subCategories.length ? [`store_sub_categories:[${filters.subCategories.join(',')}]`] : []),
+    ...(filters.onlyGrabbableNow ? ['quick_filters:[1]'] : []),
+  ].join(', ');
+  const pagination = Object.fromEntries(['full', 'ratio'].map(kind => [kind, {
+    plannedPages: pages, requests: 0, uniquePages: 0, duplicatePages: 0,
     rawItems: 0, classifiedItems: 0, eligibleActivities: 0, filteredActivities: 0, schemaRejectedItems: 0, excludedProductItems: 0, retries: 0, stores: 0,
-    retainedSoldOut:0, retainedUnknownInventory:0, pages: [], stopReason: 'not_requested', partial:true,
-    ordering:'upstream_unverified', platformFilter:kind==='full'?'store_platforms:[1] + local store_platform:1':'meituan_endpoint', categoryFilter:kind==='full'?'rebate_type:1':'meituan_ratio_endpoint' }]));
+    retainedSoldOut: 0, retainedUnknownInventory: 0, pages: [], stopReason: 'not_requested', partial: true,
+    ordering: 'upstream_unverified', platformFilter: kind === 'full' ? 'store_platforms:[1] + local store_platform:1' : 'meituan_endpoint', categoryFilter: kind === 'full' ? fullCategoryFilter : 'meituan_ratio_endpoint',
+    ...(kind === 'full' ? { xiaochanFilters: filters } : {}),
+  }]));
   coverage.push('小蚕满返使用 feed、rebate_type:1、store_platforms:[1] 并本地校验美团；比例返使用已实测返回列表的美团专用接口。sort:1 的距离语义及平台筛选效果未核实，未做本地重排冒充距离优先。');
+  if (activeFilterParts.length) {
+    coverage.push(`本次小蚕满返已启用上游筛选：${activeFilterParts.join('；')}（仅作用于小蚕满返，不影响比例返、晓晓与歪麦）。`);
+  }
   let gatewayBlocked = false;
   for (const kind of ['full', 'ratio']) {
     let pagePvId = null, stopped = false, noProgressPages = 0;
     const seenPages = new Set();
     const output = kind === 'full' ? full : ratio;
-    const stats = pagination[kind]; stats.stopReason='page_limit';
+    const stats = pagination[kind]; stats.stopReason = 'page_limit';
     for (let page = 0; page < pages; page++) {
       try {
-        log(`${kind === 'full' ? '美团实付满返' : '美团比例返'}：查询第 ${page + 1} 页…`);
+        log(`${kind === 'full' ? '小蚕美团实付满返' : '小蚕美团比例返'}：查询第 ${page + 1} 页…`);
         const listKey = kind === 'full' ? 'feed_items' : 'list';
         const method = kind === 'full' ? FEED_METHOD : RATIO_METHOD;
         const body = kind === 'full' ? {
           lat: Number(addr.lat), lon: Number(addr.lng), number: PAGE_SIZE, silk_id: Number(auth.silk),
           sort: 1, offset: page * PAGE_SIZE, app_id: '20', scene: 1, is_show_mt: true,
           page_pv_id: pagePvId, rebate_type: 1, store_platforms: [1],
+          ...(filters.onlyGrabbableNow ? { quick_filters: [1] } : {}),
+          ...(filters.subCategories.length ? { store_sub_categories: filters.subCategories } : {}),
         } : {
           lat: Number(addr.lat), lon: Number(addr.lng), silk_id: Number(auth.silk),
           pv_id: pagePvId, scene: 1, app_id: 20,
         };
-        const pageStarted=Date.now();
+        const pageStarted = Date.now();
         let retryCount = 0;
         let json;
         while (true) {
@@ -247,12 +323,16 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
         const pageKey = JSON.stringify(items);
         const duplicateContent = seenPages.has(pageKey);
         let schemaRejectedItems = 0;
-        const converted = kind === 'full' ? feedItems(items, kind, { onInvalid: (count, items) => {
-          schemaRejectedItems = count;
-          const detail = items.map(item => `${item.storeName}：缺少${item.missingFields.join('、')}${item.rebate == null ? '' : `（已知返现 ¥${item.rebate}）`}`).join('；');
-          errors.push({ source: kind, code: 'INVALID_FEED_ITEMS', items,
-            message: `第 ${page + 1} 次响应有 ${count} 条活动信息不全，未纳入比对。${detail}。其余名单仍可查看，重合结论可能漏项。` });
-        } }) : items;
+        const converted = kind === 'full' ? feedItems(items, kind, {
+          onInvalid: (count, items) => {
+            schemaRejectedItems = count;
+            const detail = items.map(item => `${item.storeName}：缺少${item.missingFields.join('、')}${item.rebate == null ? '' : `（已知返现 ¥${item.rebate}）`}`).join('；');
+            errors.push({
+              source: kind, code: 'INVALID_FEED_ITEMS', items,
+              message: `第 ${page + 1} 次响应有 ${count} 条活动信息不全，未纳入比对。${detail}。其余名单仍可查看，重合结论可能漏项。`,
+            });
+          },
+        }) : items;
         if (kind === 'ratio' && converted.some(p => !p || !p.name || !Array.isArray(p.plan_activity_info_list))) throw new Error('比例返列表缺少 name 或 plan_activity_info_list，不能当成空名单');
         const rows = kind === 'full' ? fullRows(converted) : ratioRows(converted);
         const activityCount = kind === 'full' ? converted.length : converted.reduce((sum, p) => sum + p.plan_activity_info_list.length, 0);
@@ -265,18 +345,20 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
         }
         stats.stores = groupStores(kind === 'full' ? fullRows(output) : ratioRows(output)).length;
         const next = id(kind === 'full' ? json.page_pv_id : json.pv_id);
-        const pageStats = { request: page + 1, durationMs:Date.now()-pageStarted, rawItems: items.length, classifiedItems: converted.length,
+        const pageStats = {
+          request: page + 1, durationMs: Date.now() - pageStarted, rawItems: items.length, classifiedItems: converted.length,
           eligibleActivities: rows.length, filteredActivities: activityCount - rows.length, schemaRejectedItems, excludedProductItems: 0,
           newStores: stats.stores - previousStores, totalStores: stats.stores, duplicateContent,
           cursorPresent: next !== null, cursorChanged: next !== null && next !== pagePvId,
-          retainedSoldOut:rows.filter(r=>r.inventoryState==='sold_out').length, retainedUnknownInventory:rows.filter(r=>r.inventoryState==='unknown').length, retries:retryCount };
+          retainedSoldOut: rows.filter(r => r.inventoryState === 'sold_out').length, retainedUnknownInventory: rows.filter(r => r.inventoryState === 'unknown').length, retries: retryCount,
+        };
         stats.pages.push(pageStats);
         stats.retries += retryCount;
         for (const key of ['rawItems', 'classifiedItems', 'eligibleActivities', 'filteredActivities', 'schemaRejectedItems', 'excludedProductItems', 'retainedSoldOut', 'retainedUnknownInventory']) stats[key] += pageStats[key];
         coverage.push(`${kind} 第${page + 1}次：原始 ${items.length} 条，识别 ${converted.length} 条本类记录，有效活动 ${rows.length} 条，过滤 ${pageStats.filteredActivities} 条；新增 ${pageStats.newStores} 家，累计 ${stats.stores} 家${duplicateContent ? '；内容重复，已去重' : ''}`);
         // 内容去重与翻页状态独立；相同列表也可能携带有效的新游标。
         pagePvId = next;
-        if (json.has_more === false || json.hasMore === false) { stats.stopReason='upstream_end'; stopped=true; break; }
+        if (json.has_more === false || json.hasMore === false) { stats.stopReason = 'upstream_end'; stopped = true; break; }
         if (!items.length) {
           stats.stopReason = 'empty_page';
           coverage.push(`${kind}：接口返回空页，停止翻页；不保证全量`); stopped = true; break;
@@ -296,8 +378,8 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
         }
       } catch (e) {
         errors.push({ source: kind, message: e.message, ...(e.code ? { code: e.code } : {}), ...(e.httpStatus ? { httpStatus: e.httpStatus } : {}), ...(Number.isSafeInteger(e.upstreamCode) ? { upstreamCode: e.upstreamCode } : {}), ...(e.upstreamMessage ? { upstreamMessage: e.upstreamMessage } : {}) });
-        stats.stopReason = e.code === 'UPSTREAM_WAF' ? 'waf' : e.code === 'UPSTREAM_AUTH' || [401,403].includes(e.httpStatus) ? 'auth_required' : 'error';
-        gatewayBlocked = ['waf','auth_required'].includes(stats.stopReason);
+        stats.stopReason = e.code === 'UPSTREAM_WAF' ? 'waf' : e.code === 'UPSTREAM_AUTH' || [401, 403].includes(e.httpStatus) ? 'auth_required' : 'error';
+        gatewayBlocked = ['waf', 'auth_required'].includes(stats.stopReason);
         stopped = true;
         break;
       }
@@ -306,16 +388,16 @@ export async function queryLive(pages=20, { location, log = console.log, pause=s
     coverage.push(`${kind}：计划最多 ${pages} 页，实际请求 ${stats.requests} 次，取得 ${stats.uniquePages} 个不同内容页，${stats.duplicatePages} 个重复响应，累计新增 ${stats.stores} 家${stopped ? '' : '，达到本次页数上限'}；不保证全量`);
     if (gatewayBlocked) {
       if (kind === 'full') {
-        pagination.ratio.stopReason=stats.stopReason;
-        errors.push({ source: 'ratio', code: stats.stopReason==='waf'?'SKIPPED_UPSTREAM_WAF':'SKIPPED_UPSTREAM_AUTH', message: '未请求：共享网关已拦截或要求身份校验，本轮停止，不代表比例返名单为空' });
+        pagination.ratio.stopReason = stats.stopReason;
+        errors.push({ source: 'ratio', code: stats.stopReason === 'waf' ? 'SKIPPED_UPSTREAM_WAF' : 'SKIPPED_UPSTREAM_AUTH', message: '未请求：共享网关已拦截或要求身份校验，本轮停止，不代表比例返名单为空' });
         coverage.push('ratio：未请求，因共享网关拦截或要求身份校验而跳过；重合结论未验证');
       }
       break;
     }
     if (kind === 'full') await pause(800);
   }
-  for(const stats of Object.values(pagination))stats.partial=stats.schemaRejectedItems>0 || !['upstream_end','empty_page'].includes(stats.stopReason);
-  return { source: 'live', full, ratio, errors, coverage, pagination, protocol: { fullMethod: FEED_METHOD, ratioMethod: RATIO_METHOD, version: VERSION, identityMode: auth.mode } };
+  for (const stats of Object.values(pagination)) stats.partial = stats.schemaRejectedItems > 0 || !['upstream_end', 'empty_page'].includes(stats.stopReason);
+  return { source: 'live', full, ratio, errors, coverage, pagination, protocol: { fullMethod: FEED_METHOD, ratioMethod: RATIO_METHOD, version: VERSION, identityMode: auth.mode, fullFilters: filters } };
 }
 
 export function validateInput(input) {
@@ -332,52 +414,80 @@ export function validateInput(input) {
 
 export function htmlReport(report) {
   const displayTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'medium', hour12: false }).format(new Date(report.generatedAt)) + '（北京时间）';
-  const inventoryText = a => a.inventory===0 ? '明确无名额（保留比对）' : a.inventory==null || a.inventory<0 ? '名额未知' : `接口余量 ${escape(a.inventory)}（资格未核实）`;
-  const timeText = a => a.activityTime ? '活动时段（北京时间）'+escape(a.activityTime.start)+'–'+(a.activityTime.overnight?'次日 ':'')+escape(a.activityTime.end) : '活动时段未提供';
-  const ratioText = a => `${inventoryText(a)} · 接口比例 ${escape(a.ratioPercent)}% / 封顶 ${escape(a.maxCashback)} 元（${escape(a.condition)}）；${timeText(a)}${a.userRatioPercent == null ? '' : '<br>用户比例字段 '+escape(a.userRatioPercent)+'% / 用户封顶字段 '+escape(a.userMaxCashback)+' 元'}`;
-  const fullText = a => inventoryText(a) + ' · ' + (a.rebateType === 'fixed' || a.minPay == null
+  const inventoryText = a => a.inventory === 0 ? '明确无名额（保留比对）' : a.inventory == null || a.inventory < 0 ? '名额未知' : `接口余量 ${escape(a.inventory)}（资格未核实）`;
+  const timeText = a => a.activityTime ? '活动时段（北京时间）' + escape(a.activityTime.start) + '–' + (a.activityTime.overnight ? '次日 ' : '') + escape(a.activityTime.end) : '活动时段未提供';
+  const sourceTag = a => ({ xiaochan: '小蚕', xiaoxiao: '晓晓', waimai: '歪麦' })[a?.source] ?? '小蚕';
+  const ratioText = a => `[${sourceTag(a)}] ${inventoryText(a)} · 接口比例 ${escape(a.ratioPercent)}% / 封顶 ${escape(a.maxCashback)} 元（${escape(a.condition)}）；${timeText(a)}${a.userRatioPercent == null ? '' : '<br>用户比例字段 ' + escape(a.userRatioPercent) + '% / 用户封顶字段 ' + escape(a.userMaxCashback) + ' 元'}`;
+  const fullText = a => `[${sourceTag(a)}] ` + inventoryText(a) + ' · ' + (a.rebateType === 'fixed' || a.minPay == null
     ? `固定返 ${escape(a.rebate)} 元（实付门槛未明确）`
     : `满 ${escape(a.minPay)} 返 ${escape(a.rebate)} 元`) + (a.productName ? ` · 指定商品：${escape(a.productName)}` : '') + `（${escape(a.condition)}）；${timeText(a)}`;
-  const listTable = (stores, kind) => `<details><summary>查看本次${kind === 'full' ? '满返' : '比例返'}名单（${stores.length} 家）</summary><table border="1" cellpadding="8"><thead><tr><th>完整店名</th><th>美团门店 ID</th><th>活动</th></tr></thead><tbody>${stores.map(s => '<tr><td>'+escape(s.name)+'</td><td>'+escape(s.meituanPoiId)+'</td><td>'+s.activities.map(a => kind === 'full' ? fullText(a) : ratioText(a)).join('<br>')+'</td></tr>').join('') || '<tr><td colspan="3">本次无可展示数据，请先检查采集状态。</td></tr>'}</tbody></table></details>`;
+  const listTable = (stores, kind) => `<details><summary>查看本次${kind === 'full' ? '满返' : '比例返'}名单（${stores.length} 家）</summary><table border="1" cellpadding="8"><thead><tr><th>完整店名</th><th>美团门店 ID</th><th>活动</th></tr></thead><tbody>${stores.map(s => '<tr><td>' + escape(s.name) + '</td><td>' + escape(s.meituanPoiId) + '</td><td>' + s.activities.map(a => kind === 'full' ? fullText(a) : ratioText(a)).join('<br>') + '</td></tr>').join('') || '<tr><td colspan="3">本次无可展示数据，请先检查采集状态。</td></tr>'}</tbody></table></details>`;
   const pairRows = rows => rows.map(({ basis, full, ratio }) => `<tr><td>${escape(full.name)}</td><td>${full.activities.map(fullText).join('<br>')}</td><td>${escape(ratio.name)}<br>门店 ID：${escape(ratio.meituanPoiId)}</td><td>${ratio.activities.map(ratioText).join('<br>')}</td><td>${escape(basis)}</td></tr>`).join('');
   const table = rows => `<table border="1" cellpadding="8"><thead><tr><th>满返店名</th><th>实付满返</th><th>比例返店名</th><th>比例返活动</th><th>匹配依据</th></tr></thead><tbody>${pairRows(rows) || '<tr><td colspan="5">本次没有结果；请结合采集状态判断，不代表附近没有重合商家。</td></tr>'}</tbody></table>`;
-  const state = ({ blocked: '采集失败，真实重合结论未验证', partial: '采集不完整，只能查看部分样本', sample_overlap: '本次样本存在同 ID 重合', candidates_only: '只有同名候选，尚无同 ID 证明', no_overlap_in_sample: '本次样本未发现重合', demo: '演示数据：仅验证脚本逻辑，不是真实店铺' })[report.status];
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小蚕重合验证 PoC</title><body><h1>小蚕比例返 × 美团实付满返</h1><p><strong>${escape(state)}</strong></p><p>来源：${escape(report.source)}；生成时间：${escape(displayTime)}</p><p>满返 ${report.counts.fullStores} 家；比例返 ${report.counts.ratioStores} 家；同 ID 重合 ${report.counts.confirmed} 家；同名候选 ${report.counts.candidatePairs} 对。</p>${report.errors.map(e => `<p><strong>${escape(e.source)}：${escape(e.message)}</strong></p>`).join('')}<h2>可靠门店 ID 证明同店</h2>${table(report.matches)}<h2>仅店名相同，需要人工核对</h2>${table(report.candidates)}<h2>本次采集名单</h2>${listTable(report.fullStores, 'full')}${listTable(report.ratioStores, 'ratio')}<h2>验证边界</h2><ul>${report.notes.map(n => `<li>${escape(n)}</li>`).join('')}</ul><p>详细两侧名单及活动字段见同目录 JSON。此 PoC 不下单、不报名、不证明返现可叠加。</p></body></html>`;
+  const state = ({ blocked: '采集失败，真实重合结论未验证', partial: '采集不完整，只能查看部分样本', sample_overlap: '本次样本存在同 ID 重合', candidates_only: '只有完整同名候选，尚无同 ID 证明', no_overlap_in_sample: '本次样本未发现重合', demo: '演示数据：仅验证脚本逻辑，不是真实店铺' })[report.status];
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>三平台重合验证报告</title><body><h1>小蚕 × 晓晓 × 歪麦 叠加重合报告</h1><p><strong>${escape(state)}</strong></p><p>来源：${escape(report.source)}；生成时间：${escape(displayTime)}</p><p>满返 ${report.counts.fullStores} 家；比例返 ${report.counts.ratioStores} 家；同 ID 重合 ${report.counts.confirmed} 家；跨平台/同名候选 ${report.counts.candidatePairs} 对。</p>${report.errors.map(e => `<p><strong>${escape(e.source)}：${escape(e.message)}</strong></p>`).join('')}<h2>可靠门店 ID 证明同店</h2>${table(report.matches)}<h2>跨平台/同名候选，需要人工核对</h2>${table(report.candidates)}<h2>本次采集名单</h2>${listTable(report.fullStores, 'full')}${listTable(report.ratioStores, 'ratio')}<h2>验证边界</h2><ul>${report.notes.map(n => `<li>${escape(n)}</li>`).join('')}</ul><p>详细两侧名单及活动字段见同目录 JSON。此报告不下单、不报名、不证明返现可叠加。</p></body></html>`;
 }
 
-const xiaochanRows=rows=>(rows??[]).filter(a=>a.source==null||a.source==='xiaochan').map(a=>({...a,source:'xiaochan'}));
+const ALLOWED_SOURCES = new Set(['xiaochan', 'xiaoxiao', 'waimai']);
+const normalizeExtraRows = rows => (rows ?? []).filter(a => a && (a.source == null || ALLOWED_SOURCES.has(a.source))).map(a => ({ ...a, source: a.source ?? 'xiaochan' }));
+const PAGINATION_KEYS = ['full', 'ratio', 'xiaoxiao', 'waimai'];
+
 export function buildReport(data) {
-  const result = compare(data.full, data.ratio, {full:xiaochanRows(data.channelActivities?.full),ratio:xiaochanRows(data.channelActivities?.ratio)});
-  const errors=(data.errors??[]).filter(e=>e.source!=='waimai');
+  const result = compare(
+    data.full ?? [],
+    data.ratio ?? [],
+    { full: normalizeExtraRows(data.channelActivities?.full), ratio: normalizeExtraRows(data.channelActivities?.ratio) },
+    { location: data.location },
+  );
+  const errors = (data.errors ?? []).filter(Boolean);
   const status = data.source === 'demo' ? 'demo' : errors.length ? (result.counts.fullStores || result.counts.ratioStores ? 'partial' : 'blocked')
     : result.matches.length ? 'sample_overlap' : result.candidates.length ? 'candidates_only' : 'no_overlap_in_sample';
   const report = {
-    source: data.source, channel:'xiaochan', status, generatedAt: new Date().toISOString(), ...(data.pagination ? { pagination: Object.fromEntries(Object.entries(data.pagination).filter(([k])=>['full','ratio'].includes(k))) } : {}), ...(data.protocol ? { protocol: data.protocol } : {}), ...result, errors,
+    source: data.source,
+    channel: 'multi',
+    channels: ['xiaochan', 'xiaoxiao', 'waimai'],
+    status,
+    generatedAt: new Date().toISOString(),
+    ...(data.pagination ? { pagination: Object.fromEntries(Object.entries(data.pagination).filter(([k]) => PAGINATION_KEYS.includes(k))) } : {}),
+    ...(data.channelStatus ? { channelStatus: data.channelStatus } : {}),
+    ...(data.protocol ? { protocol: data.protocol } : {}),
+    ...result,
+    errors,
     notes: [
+      '三平台自由跨平台叠加：涵盖小蚕、晓晓优选、歪麦霸王餐的美团餐饮外卖满返（含固定返）与比例返，已自动过滤闪购与非美团活动。',
       '实付满返名单含固定返：返现金额明确但实付门槛未明确时仍纳入；不代表无门槛，指定商品和评价等条件仍需核对。',
       '同 ID 重合只证明两类名单存在同一门店，不代表可同时报名、叠加到账或当前时段可用。',
-      '同名候选保留完整分店名称，只统一空白、标点及全半角；不做品牌模糊匹配。已知美团 ID 不同不匹配。',
-      '小蚕 store_id 与美团 wm_poi_id 是不同命名空间，不能比较数值是否相等。超出安全整数范围的数字 ID 不作为证据，导入时应使用字符串。',
-      '接口比例单位沿用参考客户端：ratio / 100 为百分数，金额 / 100 为元；另保留 user_ratio 与 user_max_commission（若返回）。接口比例不等于已核实的本人到账比例，尚需与小程序页面核对。',
-      '明确无名额（库存 0）和名额未知的活动均保留并参与匹配；余量不证明报名资格，缺失金额或门槛不补零。上游未返回的活动无法恢复。',
-      '活动时段仅展示接口返回的开始及结束时刻，按北京时间标注；营业时间不代替活动时间。时段不证明当前可报名或返现可叠加。', ...(data.protocol ? ['满返方法：'+data.protocol.fullMethod+'；比例返方法：'+data.protocol.ratioMethod+'；版本：'+data.protocol.version+'；身份模式：'+data.protocol.identityMode+'，标识不代表完整登录态。'] : []), ...(data.coverage??[]).filter(n=>!n.includes('歪麦')),
+      '跨平台待核对候选仅接受规范化后完整店名完全一致的门店，不做相似度模糊猜测；已知美团 ID 不同绝不匹配。',
+      '小蚕 store_id、晓晓 id、歪麦 id 与美团 wm_poi_id 属不同命名空间，互不跨源作 ID 确认。',
+      '歪麦霸王餐内置 45 分钟持久化防封硬冷却（冷却期内直接复用同位置缓存，不发任何歪麦网络请求），且普通用户满返已自动扣除会员补偿差额。',
+      '明确无名额（库存 0）和名额未知的活动均保留并参与匹配；余量不证明报名资格，缺失金额或门槛不补零。',
+      '活动时段仅展示接口返回的开始及结束时刻，按北京时间标注；营业时间不代替活动时间。',
+      ...(data.protocol ? ['小蚕满返：' + data.protocol.fullMethod + '；小蚕比例返：' + data.protocol.ratioMethod + '；版本：' + data.protocol.version + '；身份模式：' + data.protocol.identityMode + '。'] : []),
+      ...(data.coverage ?? []),
     ],
   };
   return report;
 }
 
-// 升级时只投影旧报告，不改写用户缓存；重新匹配，移除的活动不能继续贡献店数或同店证据。
+// 历史兼容函数：保留导出供只读筛选小蚕场景使用。
 export function projectXiaochanReport(report) {
-  if(!report||report.channel==='xiaochan')return report;
-  const rows=side=>(report[side]??[]).flatMap(store=>(store.activities??[]).map(a=>({...a,name:a.name??store.name})));
-  const projected=buildReport({source:report.source,full:[],ratio:[],channelActivities:{full:rows('fullStores'),ratio:rows('ratioStores')},errors:report.errors,pagination:report.pagination,protocol:report.protocol,coverage:['历史名单已仅保留小蚕活动；旧缓存没有活动时间时显示未提供。']});
-  return {...projected,...(['partial','blocked'].includes(report.status)?{status:report.status}:{}),generatedAt:report.generatedAt,context:report.context,legacyProjection:true};
+  if (!report || report.channel === 'xiaochan') return report;
+  const xiaochanOnly = rows => (rows ?? []).filter(a => a.source == null || a.source === 'xiaochan').map(a => ({ ...a, source: 'xiaochan' }));
+  const rows = side => (report[side] ?? []).flatMap(store => xiaochanOnly((store.activities ?? []).map(a => ({ ...a, name: a.name ?? store.name }))));
+  const projected = buildReport({
+    source: report.source, full: [], ratio: [],
+    channelActivities: { full: rows('fullStores'), ratio: rows('ratioStores') },
+    errors: (report.errors ?? []).filter(e => e.source !== 'waimai' && e.source !== 'xiaoxiao'),
+    pagination: report.pagination ? Object.fromEntries(Object.entries(report.pagination).filter(([k]) => ['full', 'ratio'].includes(k))) : undefined,
+    protocol: report.protocol,
+    coverage: ['历史名单已仅保留小蚕活动；旧缓存没有活动时间时显示未提供。'],
+  });
+  return { ...projected, channel: 'xiaochan', ...(['partial', 'blocked'].includes(report.status) ? { status: report.status } : {}), generatedAt: report.generatedAt, context: report.context, legacyProjection: true };
 }
 
 export function projectXiaochanSnapshot(snapshot) {
-  if(!snapshot)return snapshot;
-  const attempt=snapshot.attempt;
-  return {...snapshot,report:projectXiaochanReport(snapshot.report),attempt:attempt?{...attempt,errors:(attempt.errors??[]).filter(e=>e.source!=='waimai'),...(attempt.pagination?{pagination:Object.fromEntries(Object.entries(attempt.pagination).filter(([k])=>['full','ratio'].includes(k)))}:{})}:attempt};
+  if (!snapshot) return snapshot;
+  return snapshot;
 }
 
 export async function demoReport() {
@@ -386,12 +496,12 @@ export async function demoReport() {
 }
 
 export async function searchLocations(keyword) {
- if(typeof keyword!=='string'||keyword.trim().length<2||keyword.length>80)throw Object.assign(Error('搜索词需为 2–80 个字符'),{status:400});
- const auth=identity(),method='SilkwormLbsService.Suggestion';
- const response=await fetch('https://gw.xiaocantech.com/rpc',{method:'POST',headers:headers('SilkwormLbs',method,null,auth,randomUUID()),body:JSON.stringify({silk_id:Number(auth.silk),keyword:keyword.trim(),region:'',page_size:20,page:1,app_id:20}),signal:AbortSignal.timeout(12000)});
- if(!response.ok)throw Object.assign(Error('地址搜索上游不可用，请稍后重试或手动填写'),{status:502});
- const json=await response.json();if(Number(json.status?.code)!==0)throw Object.assign(Error('地址搜索失败'),{status:502});
- const rows=typeof json.result==='string'?JSON.parse(json.result):json.result;
- if(!Array.isArray(rows))throw Object.assign(Error('地址搜索响应结构不符'),{status:502});
- return rows.slice(0,20).map(a=>({label:String(a.title??'').slice(0,60),address:String(a.address??'').slice(0,160),lat:Number(a.location?.lat),lng:Number(a.location?.lng),adcode:Number(a.adcode),city:typeof a.city==='string'?a.city.trim().slice(0,40):undefined,coordinateSystem:'GCJ-02'})).filter(a=>a.label&&Number.isFinite(a.lat)&&Number.isFinite(a.lng)&&a.adcode>=100000);
+  if (typeof keyword !== 'string' || keyword.trim().length < 2 || keyword.length > 80) throw Object.assign(Error('搜索词需为 2–80 个字符'), { status: 400 });
+  const auth = identity(), method = 'SilkwormLbsService.Suggestion';
+  const response = await fetch('https://gw.xiaocantech.com/rpc', { method: 'POST', headers: headers('SilkwormLbs', method, null, auth, randomUUID()), body: JSON.stringify({ silk_id: Number(auth.silk), keyword: keyword.trim(), region: '', page_size: 20, page: 1, app_id: 20 }), signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw Object.assign(Error('地址搜索上游不可用，请稍后重试或手动填写'), { status: 502 });
+  const json = await response.json(); if (Number(json.status?.code) !== 0) throw Object.assign(Error('地址搜索失败'), { status: 502 });
+  const rows = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
+  if (!Array.isArray(rows)) throw Object.assign(Error('地址搜索响应结构不符'), { status: 502 });
+  return rows.slice(0, 20).map(a => ({ label: String(a.title ?? '').slice(0, 60), address: String(a.address ?? '').slice(0, 160), lat: Number(a.location?.lat), lng: Number(a.location?.lng), adcode: Number(a.adcode), city: typeof a.city === 'string' ? a.city.trim().slice(0, 40) : undefined, coordinateSystem: 'GCJ-02' })).filter(a => a.label && Number.isFinite(a.lat) && Number.isFinite(a.lng) && a.adcode >= 100000);
 }

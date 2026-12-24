@@ -2,13 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReport } from '../poc.mjs';
 
-test('已移除渠道的活动不会进入新报告或制造交集', () => {
+test('三平台合法来源可进入报告并交集，未知来源活动被拒绝', () => {
   const report = buildReport({source:'live', full:[], ratio:[], errors:[], coverage:[], channelActivities:{
-    full:[{name:'测试门店',meituanPoiId:'mt-1',source:'waimai',waimaiStoreId:'w1',rebate:15,minPay:30}],
+    full:[
+      {name:'测试门店',meituanPoiId:'mt-1',source:'waimai',waimaiStoreId:'w1',rebate:15,minPay:30},
+      {name:'未知来源门店',meituanPoiId:'mt-2',source:'unknown_channel',rebate:10,minPay:20},
+    ],
     ratio:[{name:'测试门店',meituanPoiId:'mt-1',source:'xiaochan',ratioPercent:10,maxCashback:5}]
   }});
-  assert.equal(report.counts.confirmed, 0);
-  assert.equal(report.counts.fullStores, 0);
+  assert.equal(report.counts.confirmed, 1);
+  assert.equal(report.counts.fullStores, 1);
   assert.equal(report.counts.ratioStores, 1);
 });
 

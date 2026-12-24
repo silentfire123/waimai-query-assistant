@@ -9,6 +9,9 @@ summary { align-content: center; }
 .recent-delete { min-width: 36px; }
 .filter-toggle { min-height: 44px; }
 .filter-toggle input { min-height: 0; width: 18px; height: 18px; }
+.xc-filter-toggle { min-height: 44px; }
+.xc-filter-toggle input { min-height: 0; width: 18px; height: 18px; }
+.filter-chip { min-height: 40px; padding: 8px 14px; }
 .back-to-top { min-height: 48px; }
 .copy-store-name { min-height: 36px; padding: 6px 12px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
