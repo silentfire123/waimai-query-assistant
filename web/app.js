@@ -53,6 +53,16 @@ function renderXiaochanFilters() {
     reset.hidden = count === 0;
     reset.disabled = busy;
   }
+  const mobileSummary = $('mobile-options-summary');
+  if (mobileSummary) {
+    const pagesVal = $('pages')?.value || '20';
+    const labels = [
+      ...(f.onlyGrabbableNow ? ['此刻可抢'] : []),
+      ...f.subCategories.map(id => XC_CATEGORY_LABELS[id]).filter(Boolean),
+    ];
+    mobileSummary.textContent = (count ? labels.join(' / ') : '默认全部') + ` · ${pagesVal}页`;
+    mobileSummary.className = count ? 'filter-badge is-active' : 'filter-badge';
+  }
 }
 async function api(route, value) {
   if (globalThis.mobileApp) return globalThis.mobileApp.request(route, value);
@@ -67,12 +77,14 @@ function message(text, error = false) {
 const emptyIcon = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="22" r="12"/><circle cx="29" cy="22" r="12"/><path d="M19 36v6m10-6v6"/></svg>';
 const sourceName=a=>({xiaochan:'小蚕',xiaoxiao:'晓晓',waimai:'歪麦'})[a?.source] ?? '小蚕';
 const sourceBadge=a=>{const src=a?.source==='xiaoxiao'||a?.source==='waimai'?a.source:'xiaochan';return `<span class="source-pill source-${src}">${sourceName(a)}</span>`;};
-const inventoryText=a=>a.inventory===0?'明确无名额（保留比对）':a.inventory==null || a.inventory<0?'名额未知':`接口余量 ${money(a.inventory)}（资格未核实）`;
+const inventoryText=a=>globalThis.mobileApp
+  ? (a.inventory===0?'无名额':a.inventory==null || a.inventory<0?'名额未知':`余量 ${money(a.inventory)}`)
+  : (a.inventory===0?'明确无名额（保留比对）':a.inventory==null || a.inventory<0?'名额未知':`接口余量 ${money(a.inventory)}（资格未核实）`);
 const confirmedMatch=m=>m.confirmed===true || m.basis==='相同美团门店 ID';
 function activityTimeText(a) {
   const value=a.activityTime;
-  if(!value||value.timeZone!=='Asia/Shanghai'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.start)||!/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value.end)||value.start===value.end)return '活动时段未提供';
-  return `活动时段（北京时间）${value.start}–${value.end<value.start?'次日 ':''}${value.end}`;
+  if(!value||value.timeZone!=='Asia/Shanghai'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.start)||!/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value.end)||value.start===value.end)return globalThis.mobileApp?'时段未提供':'活动时段未提供';
+  return `${globalThis.mobileApp?'时段 ':'活动时段（北京时间）'}${value.start}–${value.end<value.start?'次日 ':''}${value.end}`;
 }
 function fullActivities(store) {
   return store.activities.map(a => `<li><p class="activity-rule">${sourceBadge(a)} ${a.rebate == null ? '返现金额待填写' : a.rebateType === 'fixed' || a.minPay == null
@@ -96,7 +108,8 @@ function freeMealBadge(match) {
     : '<span class="badge free-meal">0 元免单</span>';
 }
 function row(store, kind, match, index) {
-  return `<article class="store"><div>${match ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeMealBadge(match)}</div>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div>${match?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  const showBasis = match && (!globalThis.mobileApp || !confirmedMatch(match));
+  return `<article class="store"><div>${match ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeMealBadge(match)}</div>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
   const report = demo || state?.report;
@@ -140,18 +153,21 @@ function renderChannelPills() {
   if (!xxPill || !wmPill || !state) return;
   const hasXx = Boolean(state.credentials?.hasXiaoxiaoToken);
   const hasWm = Boolean(state.credentials?.hasWaimaiToken);
-  xxPill.textContent = hasXx ? '晓晓 · 已配置令牌' : '晓晓 · 未配置令牌（跳过）';
+  const compact = Boolean(globalThis.mobileApp);
+  xxPill.textContent = compact
+    ? (hasXx ? '晓晓 · 已配' : '晓晓 · 未配')
+    : (hasXx ? '晓晓 · 已配置令牌' : '晓晓 · 未配置令牌（跳过）');
   xxPill.className = hasXx ? 'channel-pill is-ready' : 'channel-pill';
   const cd = state.waimaiCooldown;
   const remainingMin = cd?.nextAllowedAt > Date.now() ? Math.max(1, Math.ceil((cd.nextAllowedAt - Date.now()) / 60000)) : 0;
   if (!hasWm) {
-    wmPill.textContent = '歪麦 · 未配置令牌（跳过）';
+    wmPill.textContent = compact ? '歪麦 · 未配' : '歪麦 · 未配置令牌（跳过）';
     wmPill.className = 'channel-pill';
   } else if (remainingMin > 0) {
-    wmPill.textContent = `歪麦 · 45分防封冷却（剩 ${remainingMin} 分，复用缓存）`;
+    wmPill.textContent = compact ? `歪麦 · 冷却${remainingMin}分` : `歪麦 · 45分防封冷却（剩 ${remainingMin} 分，复用缓存）`;
     wmPill.className = 'channel-pill is-cooldown';
   } else {
-    wmPill.textContent = '歪麦 · 已配置令牌（可拉取）';
+    wmPill.textContent = compact ? '歪麦 · 就绪' : '歪麦 · 已配置令牌（可拉取）';
     wmPill.className = 'channel-pill is-ready';
   }
   if ($('edit-credentials')) $('edit-credentials').disabled = !!state.busy;
@@ -162,6 +178,7 @@ function renderQueryControls() {
   $('query').disabled = state.busy || !!locationOperation || wait > 0 || !location;
   $('query').firstChild.textContent = state.busy ? '正在查询…' : wait ? `${wait} 秒后可查询` : '查询重合商家';
   $('query-hint').textContent = state.busy ? state.progress || '正在获取活动名单…' : wait ? '稍作等待，减少接口压力' : '手动查询 · 不会自动刷新接口';
+  if (globalThis.mobileApp) $('query-hint').hidden = !state.busy && wait === 0;
   renderChannelPills();
   renderXiaochanFilters();
 }
@@ -171,14 +188,14 @@ function render() {
   const location = state.location;
   $('location-name').textContent = location?.label || '尚未设置';
   $('location-detail').textContent = location ? `${location.lat}, ${location.lng} · ${location.adcode}` : globalThis.mobileApp ? '位置仅保存在这台手机' : '位置仅保存在这台电脑';
-  $('edit-location').textContent = location ? '修改位置' : '设置位置';
+  $('edit-location').textContent = globalThis.mobileApp ? (location ? '修改' : '设置') : (location ? '修改位置' : '设置位置');
   $('edit-location').disabled = state.busy;
   $('import-location').disabled = state.busy;
   renderRecentLocations();
   renderLocationControls();
   $('pages').disabled = state.busy;
   renderQueryControls();
-  $('result-meta').textContent = report ? `${report.source === 'demo' ? '虚构演示' : report.source === 'live' ? '真实接口数据' : '导入数据'} · ${time(report.generatedAt)}${report.context ? ' · ' + report.context.locationLabel : ''}` : '还没有查询结果';
+  $('result-meta').textContent = report ? `${report.source === 'demo' ? '虚构演示' : report.source === 'live' ? (globalThis.mobileApp ? '真实数据' : '真实接口数据') : '导入数据'} · ${globalThis.mobileApp ? time(report.generatedAt).replace(/ 北京时间$/, '') : time(report.generatedAt)}${report.context ? ' · ' + report.context.locationLabel : ''}` : '还没有查询结果';
   $('demo-banner').hidden = !demo;
   $('scope-note').hidden = !report || !!demo;
   if (report && !demo) {
@@ -239,9 +256,11 @@ function render() {
   $('query-summary').hidden=!report;
   if(report){
     const label=report.source==='demo'?'虚构演示':state.busy?'正在查询，以下为已保存名单':attempt?.status==='blocked'?'上次保存的名单':report.legacyProjection?'历史名单':'本次多平台名单';
-    $('query-summary').textContent=label+'：满返 '+counts.fullStores+' 家，比例返 '+counts.ratioStores+' 家；确认重合 '+counts.confirmed+' 家，跨平台/同名待核对 '+counts.candidatePairs+' 对。'+(report.status==='partial'?'部分渠道异常，详见上方提醒。':'');
+    $('query-summary').textContent=globalThis.mobileApp
+      ? `满返 ${counts.fullStores} 家 · 比例返 ${counts.ratioStores} 家 · 确认重合 ${counts.confirmed} 家 / ${counts.candidatePairs} 对待核对${report.status==='partial'?'（部分渠道异常）':''}`
+      : label+'：满返 '+counts.fullStores+' 家，比例返 '+counts.ratioStores+' 家；确认重合 '+counts.confirmed+' 家，跨平台/同名待核对 '+counts.candidatePairs+' 对。'+(report.status==='partial'?'部分渠道异常，详见上方提醒。':'');
   }
-  $('count-overlap').textContent = counts ? `${counts.confirmed} 家确认 / ${counts.candidatePairs} 对待核对` : '0';
+  $('count-overlap').textContent = counts ? (globalThis.mobileApp ? (counts.candidatePairs ? `${counts.confirmed}+${counts.candidatePairs}` : String(counts.confirmed)) : `${counts.confirmed} 家确认 / ${counts.candidatePairs} 对待核对`) : '0';
   $('count-full').textContent = counts?.fullStores ?? 0;
   $('count-ratio').textContent = counts?.ratioStores ?? 0;
   $('coverage').hidden = !report;
@@ -320,6 +339,7 @@ $('query').onclick = async () => {
   catch(e) { message(e.message, true); await refresh(); }
 };
 if ($('xc-only-grabbable')) $('xc-only-grabbable').addEventListener('change', renderXiaochanFilters);
+if ($('pages')) $('pages').addEventListener('change', renderXiaochanFilters);
 if (typeof document?.querySelectorAll === 'function') {
   document.querySelectorAll('[data-xc-category]').forEach(button => {
     button.onclick = () => {
@@ -341,7 +361,19 @@ if ($('reset-xiaochan-filters')) {
   };
 }
 renderXiaochanFilters();
-$('demo').onclick = async () => { try { demo = await api('/api/demo'); $('search').value = ''; message(''); render(); } catch(e) { message(e.message, true); } };
+$('demo').onclick = async () => {
+  try {
+    demo = await api('/api/demo');
+    $('search').value = '';
+    message('');
+    render();
+    if (globalThis.mobileApp) {
+      const more = $('mobile-more-tools');
+      if (more) more.open = false;
+      $('results-heading')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  } catch(e) { message(e.message, true); }
+};
 $('leave-demo').onclick = () => { demo = null; $('search').value = ''; render(); };
 $('search').addEventListener('input', renderList);
 if ($('only-available')) $('only-available').addEventListener('change', renderList);
@@ -352,6 +384,9 @@ refresh();
 function calculatorMarkup(match,index){
  const best=bestCombination(match.full.activities,match.ratio.activities);
  const options=(items,chosen,kind)=>items.map((a,i)=>`<option value="${i}"${i===chosen?' selected':''}>${i+1}. ${sourceName(a)} · ${kind==='ratio'?(a.ratioPercent==null?'比例待填写':money(a.ratioPercent)+'%')+' / 封顶¥'+money(a.maxCashback):(a.rebateType==='fixed'||a.minPay==null?'固定返¥'+money(a.rebate):'满¥'+money(a.minPay)+'返¥'+money(a.rebate))} · ${esc(a.condition??'条件未提供')} · ${inventoryText(a)}</option>`).join('');
+ if (globalThis.mobileApp) {
+  return `<section class="calculator calculator-compact" id="calc-${index}" aria-label="返后净支出计算器"><div class="calc-summary-row"><output class="net" aria-live="polite"></output></div><details class="calc-drawer"><summary class="calc-toggle">试算 / 改金额</summary><div class="calc-drawer-body"><label>订单实付（元）<input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="请输入实际支付金额"></label><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><div class="calc-drawer-foot"><button type="button" class="text-button" data-reset>恢复自动最优组合</button><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与试算，不代表可报名，不判断能否叠加。</p></div></div></details></section>`;
+ }
  return `<section class="calculator" id="calc-${index}" aria-label="返后净支出计算器"><label>订单实付（元）<input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="请输入实际支付金额"></label><output class="net" aria-live="polite"></output><details><summary>切换活动 / 填写缺失值</summary><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><button type="button" class="text-button" data-reset>恢复自动最优组合</button></details><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与金额试算，不代表可报名；不判断能否叠加，不保证到账。跨平台候选未确认是同一门店。</p></section>`;
 }
 function bindCalculator(match,index){
@@ -371,7 +406,11 @@ function bindCalculator(match,index){
   const commonTime=typeof overlapTimeRange==='function'?overlapTimeRange(fullAct,ratioAct):null;
   const freeHint=result.status==='ok'&&result.net<=0?(result.net<0?`（0 元免单 · 倒赚 ¥${money(Math.abs(result.net))}）`:'（0 元免单）'):'';
   const timeHint=commonTime?` · 公共时段 ${commonTime}`:'';
-  panel.querySelector('output').textContent=result.status==='ok'?`返后预计净支出 ¥${money(result.net)}${freeHint} = 实付 ¥${money(result.pay)} − 满返 ¥${money(result.fullRebate)} − 比例返 ¥${money(result.ratioRebate)}${timeHint}`:result.message;
+  panel.querySelector('output').textContent=result.status==='ok'
+   ? (globalThis.mobileApp
+     ? `预计净支出 ¥${money(result.net)}${freeHint}（实付¥${money(result.pay)} − 满返¥${money(result.fullRebate)} − 比例返¥${money(result.ratioRebate)}）${timeHint}`
+     : `返后预计净支出 ¥${money(result.net)}${freeHint} = 实付 ¥${money(result.pay)} − 满返 ¥${money(result.fullRebate)} − 比例返 ¥${money(result.ratioRebate)}${timeHint}`)
+   : result.message;
  }
  field('pay').addEventListener('input',update);
  for(const kind of ['full','ratio'])field(kind).addEventListener('change',()=>{automatic=false;refill(kind);update();});

@@ -30,3 +30,15 @@ test('固定返选项显示固定返金额而不显示满¥待核对，且错误
  const attemptLine=source.split('\n').find(line=>line.includes('const attemptText ='));
  assert.ok(attemptLine);assert.doesNotMatch(attemptLine,/esc\(e\.upstream/);
 });
+
+test('手机简约模式：计算器默认外露最优净支出并将输入与切活动折叠进 calc-drawer，桌面端不变',async()=>{
+ const source=await fs.readFile(new URL('../web/app.js',import.meta.url),'utf8');
+ const match={full:{activities:[{minPay:30,rebate:20}]},ratio:{activities:[{ratioPercent:6,maxCashback:10}]}};
+ const desktopHtml=runInNewContext(source.slice(source.indexOf('function calculatorMarkup'),source.indexOf('function bindCalculator'))+';calculatorMarkup(match,0)',{bestCombination,money:v=>typeof v==='number'?String(v):'待核对',inventoryText:()=>'名额未知',sourceName:()=>'小蚕',esc:v=>String(v),match});
+ assert.doesNotMatch(desktopHtml,/calc-drawer/);
+ const mobileHtml=runInNewContext(source.slice(source.indexOf('function calculatorMarkup'),source.indexOf('function bindCalculator'))+';calculatorMarkup(match,0)',{mobileApp:{},bestCombination,money:v=>typeof v==='number'?String(v):'待核对',inventoryText:()=>'名额未知',sourceName:()=>'小蚕',esc:v=>String(v),match});
+ assert.match(mobileHtml,/calculator-compact/);
+ assert.match(mobileHtml,/calc-drawer/);
+ assert.match(mobileHtml,/试算 \/ 改金额/);
+ assert.ok(mobileHtml.indexOf('<output class="net"') < mobileHtml.indexOf('<details class="calc-drawer"'));
+});
