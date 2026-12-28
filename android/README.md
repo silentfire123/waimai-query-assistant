@@ -1,6 +1,6 @@
 # 安卓独立版（自用测试版）
 
-当前版本为 **[1.2.0 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.2.0)**（`versionCode=17`）。本版本将 Web 端与 APK 前端统一升级为 Sealos 极简黑蓝风（冷灰白/深石板黑双主题一键切换、毛玻璃顶栏、分段控制器、独立商家卡片与高亮净支出试算条），并新增手机端商家卡片「去美团」一键跳转能力（优先拉起美团外卖 App，未安装自动降级美团 App，跳转前自动复制店名兜底）。已安装 1.0.7~1.1.1 可通过内置更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
+当前版本为 **[1.3.0 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.0)**（`versionCode=19`）。在 Sealos 极简黑蓝双主题、「去美团 / 去小蚕」一键跳转与 Android 15/16 状态栏安全区适配的基础上，新增进阶筛选与排序（到手最省钱 ↑ / 返现比例 ↓ / 按距离排序、隐藏已抢光、只看免评价、只看 0 元/倒赚、只看收藏）、多词+排除词搜索与常用搜索词、星标收藏常吃门店，以及小蚕周边 3/5/10 公里多点扩搜与中途停止（仅作用于小蚕，晓晓与歪麦保持单点且歪麦严格执行 45 分钟防封冷却）。已安装 1.0.7~1.2.1 可通过内置更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
 
 目标：手机直接向美团外卖返现渠道查询；不需要电脑常驻或部署云服务器。**独立运行不是离线查询**，真实活动与地址搜索仍需联网。
 
@@ -8,7 +8,7 @@
 
 ## 安装与首次使用
 
-发布附件包括 `waimai-assistant-1.2.0.apk`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.2.0/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
+发布附件包括 `waimai-assistant-1.3.0.apk`、`waimai-assistant-desktop-1.3.0-portable.exe`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.3.0/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
 
 1. 将 APK 传到本人安卓手机，在文件管理器中打开；按系统提示仅为这次安装允许可信来源。不要关闭系统安全扫描。
 2. 要求 Android 8.0 / API 26 或更新版本，以及 Android System WebView / Chrome 105 或更新版本。APK 没有 CPU 架构限制，无原生 `.so`。
