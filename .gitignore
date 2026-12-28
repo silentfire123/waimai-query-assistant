@@ -14,5 +14,7 @@ node_modules/
 android/build/
 android/local.properties
 android/.gradle/
+desktop/node_modules/
+desktop/dist/
 *.jks
 *.keystore

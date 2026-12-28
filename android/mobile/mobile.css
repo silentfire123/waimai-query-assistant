@@ -233,15 +233,23 @@ main {
   padding: 4px 8px;
   font-size: 12px;
 }
-.mobile-options-body .pages {
+.mobile-options-body .pages,
+.mobile-options-body .search-radius {
   justify-content: space-between;
   font-size: 12.5px;
   padding-top: 8px;
   border-top: 1px dashed var(--line);
 }
-.mobile-options-body .pages select {
+.mobile-options-body .pages select,
+.mobile-options-body .search-radius select {
   min-height: 36px;
   padding: 6px 26px 6px 10px;
+  font-size: 13px;
+}
+.stop-query {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 14px;
   font-size: 13px;
 }
 
@@ -355,10 +363,30 @@ nav#tabs span {
   font-size: 12px;
   font-weight: 500;
 }
-label.search {
+.search-group {
   flex: 1 0 100%;
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+label.search {
+  flex: 1;
+  width: auto;
   height: 36px;
+}
+.save-search {
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.saved-searches {
+  margin-top: 8px;
+  gap: 6px;
+}
+.fav-store {
+  min-width: 32px;
+  min-height: 30px;
 }
 .search input {
   min-height: 32px;

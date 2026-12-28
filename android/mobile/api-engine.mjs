@@ -1,5 +1,5 @@
 import {collectAll} from '../../collector.mjs';
-import {buildReport,demoReport,searchLocations,normalizeXiaochanFilters} from '../../core.mjs';
+import {buildReport,demoReport,searchLocations,normalizeXiaochanFilters,normalizeSearchRadius} from '../../core.mjs';
 import {toGcj02,normalizeRecentLocations,upsertRecentLocations} from '../../location.mjs';
 import {readResourceJson,getConfig} from '../../platform.mjs';
 import {diagnosticSummary} from '../../diagnostic-core.mjs';
@@ -15,7 +15,7 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
  let saved=storage.read()??{};
  if(saved.version!=null&&saved.version!==1)throw Error('手机缓存版本不兼容，请先备份或清除应用数据');
  let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),snapshot=saved.snapshot??{report:null,attempt:null},channelCache=saved.channelCache??{},diagnostic=saved.diagnostic??null;
- let locating=false,busy=false,progress='',nextAllowedAt=Number(saved.nextAllowedAt)||0,locationNextAt=0;
+ let locating=false,busy=false,progress='',nextAllowedAt=Number(saved.nextAllowedAt)||0,locationNextAt=0,activeAbort=null;
  const keyOf=loc=>loc?JSON.stringify([loc.lat,loc.lng,loc.adcode]):null;
  const checkVpn=()=>{try{return Boolean(isVpnActive());}catch{return false;}};
  const credFlags=()=>{
@@ -37,21 +37,22 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
   const result={label:value.label.trim(),lat:Math.round(lat*1e6)/1e6,lng:Math.round(lng*1e6)/1e6,adcode:Number(value.adcode)};
   if(typeof value.city==='string'&&value.city.trim()&&value.city.trim().length<=40)result.city=value.city.trim();return result;
  }
- async function run(pages,context,chosen){
+ async function run(pages,context,chosen,abortSignal){
   const started=clock();let data={};let vpnActive=checkVpn();
   const flags=credFlags();
+  const searchRadiusMeters=context.searchRadiusMeters??0;
   try{
-   data=await collect(pages,{location:chosen,locationKey:context.locationKey,xiaochanFilters:context.xiaochanFilters,log:message=>{progress=message;},hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken,waimaiTokenFingerprint:flags.waimaiTokenFingerprint,waimaiCache:channelCache?.waimai??null,clock});
+   data=await collect(pages,{location:chosen,locationKey:context.locationKey,xiaochanFilters:context.xiaochanFilters,...(searchRadiusMeters>0?{searchRadiusMeters}:{}),signal:abortSignal,log:message=>{progress=message;},hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken,waimaiTokenFingerprint:flags.waimaiTokenFingerprint,waimaiCache:channelCache?.waimai??null,clock});
    vpnActive=vpnActive||checkVpn();
    if(data.waimaiCache)channelCache={...channelCache,waimai:data.waimaiCache};
-   const report={...buildReport(data),context};
+   const report={...buildReport({...data,...(searchRadiusMeters>0?{searchRadiusMeters}:{})}),context};
    snapshot.attempt={status:report.status,generatedAt:report.generatedAt,context,errors:report.errors,pagination:report.pagination,...(vpnActive?{vpnActive:true}:{})};
    if(report.status!=='blocked')snapshot.report=report;
   }
   catch{vpnActive=vpnActive||checkVpn();snapshot.attempt={status:'blocked',generatedAt:new Date(clock()).toISOString(),context,errors:[{source:'query',message:'本轮查询失败，请检查网络、位置或手机凭证设置；上次名单保留'}],...(vpnActive?{vpnActive:true}:{})};}
   finally{
-   diagnostic=diagnosticSummary({...data,config:{hasAmapKey:false,publicMode:false,hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken},xiaochanFilters:context.xiaochanFilters,queryId:context.queryId,codeVersion,pages,durationMs:clock()-started,status:snapshot.attempt.status,errors:snapshot.attempt.errors});
-   busy=false;progress='';nextAllowedAt=clock()+cooldownMs;
+   diagnostic=diagnosticSummary({...data,config:{hasAmapKey:false,publicMode:false,hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken},xiaochanFilters:context.xiaochanFilters,...(searchRadiusMeters>0?{searchRadiusMeters}:{}),queryId:context.queryId,codeVersion,pages,durationMs:clock()-started,status:snapshot.attempt.status,errors:snapshot.attempt.errors});
+   busy=false;activeAbort=null;progress='';nextAllowedAt=clock()+cooldownMs;
    try{persist();}catch{snapshot.attempt.persistenceError='结果未能保存到手机，退出应用后可能丢失，请检查剩余空间';}
   }
  }
@@ -93,17 +94,22 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
     }finally{locating=false;}
    }
   }
+  if(route==='/api/query/stop'){
+   if(busy&&activeAbort&&!activeAbort.signal.aborted){progress='正在停止查询，保留已获取结果…';activeAbort.abort();}
+   return state();
+  }
   if(route==='/api/query'){
    if(locating)throw Error('正在定位，请等待定位保存后再查询');
    if(busy)throw Error('查询已在进行中，请等待');if(!location)throw Error('请先设置查询位置');
    if(value?.locationKey!==keyOf(location))throw Error('查询位置已变化，请确认位置后重试');
    const pages=value?.pages??20;if(![10,20].includes(pages))throw Error('每类页数只可选 10 或 20');
    const xiaochanFilters=normalizeXiaochanFilters(value?.xiaochanFilters,{strict:true});
+   const searchRadiusMeters=normalizeSearchRadius(value?.searchRadiusMeters??0,{strict:true});
    if(clock()<nextAllowedAt)throw Error('请稍等片刻再查询，避免频繁请求上游');
-   const context={queryId:uuid(),codeVersion,locationLabel:location.label,locationKey:keyOf(location),pages,xiaochanFilters};const prior=snapshot;
-   snapshot={...snapshot,attempt:{status:'running',context,generatedAt:new Date(clock()).toISOString(),errors:[]}};busy=true;progress='准备查询…';nextAllowedAt=clock()+cooldownMs;
-   try{persist();}catch(error){snapshot=prior;busy=false;progress='';throw Error('无法保存手机查询状态，尚未请求上游，请检查剩余空间');}
-   const response=state();void run(pages,context,{...location});return response;
+   const context={queryId:uuid(),codeVersion,locationLabel:location.label,locationKey:keyOf(location),pages,xiaochanFilters,...(searchRadiusMeters>0?{searchRadiusMeters}:{})};const prior=snapshot;
+   snapshot={...snapshot,attempt:{status:'running',context,generatedAt:new Date(clock()).toISOString(),errors:[]}};busy=true;activeAbort=new AbortController();progress='准备查询…';nextAllowedAt=clock()+cooldownMs;
+   try{persist();}catch(error){snapshot=prior;busy=false;activeAbort=null;progress='';throw Error('无法保存手机查询状态，尚未请求上游，请检查剩余空间');}
+   const response=state();void run(pages,context,{...location},activeAbort.signal);return response;
   }
   throw Error('未支持的手机本地操作');
  }};

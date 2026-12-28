@@ -43,8 +43,9 @@ try {
  const queryPanel=document.querySelector('.query-panel');
  const xiaochanFilters=document.querySelector('.xiaochan-filters');
  const pagesControl=document.querySelector('.query-actions .pages');
+ const radiusControl=document.querySelector('.query-actions .search-radius');
  const queryActions=document.querySelector('.query-actions');
- if(queryPanel&&queryActions&&typeof queryPanel.insertBefore==='function'&&(xiaochanFilters||pagesControl)){
+ if(queryPanel&&queryActions&&typeof queryPanel.insertBefore==='function'&&(xiaochanFilters||pagesControl||radiusControl)){
   const optionsDetails=document.createElement('details');
   optionsDetails.id='mobile-query-options';
   optionsDetails.className='mobile-query-options';
@@ -68,8 +69,11 @@ try {
    body.append(xiaochanFilters);
   }
   if(pagesControl)body.append(pagesControl);
+  if(radiusControl)body.append(radiusControl);
   optionsDetails.append(summary,body);
   queryPanel.insertBefore(optionsDetails,queryActions);
+  const limitsWrap=queryActions.querySelector?.('.query-limits');
+  hide(limitsWrap);
   const panelHelp=queryPanel.querySelector?.(':scope > p.form-help');
   hide(panelHelp);
  }

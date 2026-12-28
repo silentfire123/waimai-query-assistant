@@ -1,0 +1,210 @@
+/* Windows Electron 桌面小组件专属样式（仅在 desktop-widget-mode 下加载，不影响网页版与安卓版） */
+html.desktop-widget-mode,
+html.desktop-widget-mode body {
+  background: transparent !important;
+  overflow: hidden;
+  height: 100vh;
+}
+
+html.desktop-widget-mode body {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background-color: var(--bg) !important;
+  background-image: var(--bg-glow) !important;
+  box-shadow: 0 12px 36px rgba(10, 14, 22, 0.28);
+}
+
+.dw-titlebar {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.dw-drag-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dw-drag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent-bright);
+  flex-shrink: 0;
+}
+
+.dw-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.dw-btn {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.dw-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.dw-btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dw-btn.dw-close:hover {
+  border-color: var(--error-line);
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.dw-opacity-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.dw-opacity-slider {
+  width: 48px;
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  cursor: pointer;
+}
+
+/* 滚动区封装，保证顶栏固定、主体平滑滚动 */
+.dw-scroll-root {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+html.desktop-widget-mode .top {
+  position: sticky;
+  top: 0;
+  height: 48px;
+  padding: 0 14px;
+}
+
+html.desktop-widget-mode .intro {
+  display: none;
+}
+
+html.desktop-widget-mode main {
+  padding: 12px 14px 24px;
+}
+
+html.desktop-widget-mode .query-panel {
+  padding: 14px;
+}
+
+html.desktop-widget-mode .activity-groups {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+html.desktop-widget-mode .store {
+  padding: 14px;
+  grid-template-columns: 1fr;
+}
+
+html.desktop-widget-mode .store-kind {
+  display: none;
+}
+
+/* ==================== 迷你悬浮球模式（参考蚕豆「小豆子」） ==================== */
+html.desktop-widget-collapsed,
+html.desktop-widget-collapsed body {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+}
+
+html.desktop-widget-collapsed .dw-titlebar,
+html.desktop-widget-collapsed .dw-scroll-root,
+html.desktop-widget-collapsed .back-to-top {
+  display: none !important;
+}
+
+#dw-floating-ball {
+  display: none;
+  position: fixed;
+  inset: 4px;
+  border-radius: 999px;
+  border: 2px solid rgba(56, 189, 248, 0.72);
+  background: linear-gradient(145deg, #111824 0%, #0f2942 100%);
+  color: #f8fafc;
+  box-shadow: 0 6px 18px rgba(8, 132, 221, 0.36);
+  cursor: pointer;
+  user-select: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+#dw-floating-ball:hover {
+  transform: scale(1.04);
+  box-shadow: 0 8px 22px rgba(8, 132, 221, 0.48);
+}
+
+#dw-floating-ball svg {
+  width: 20px;
+  height: 20px;
+  stroke: #38bdf8;
+}
+
+html.desktop-widget-collapsed #dw-floating-ball {
+  display: flex !important;
+}

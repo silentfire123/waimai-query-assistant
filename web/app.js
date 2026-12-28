@@ -85,12 +85,14 @@ function renderXiaochanFilters() {
   const mobileSummary = $('mobile-options-summary');
   if (mobileSummary) {
     const pagesVal = $('pages')?.value || '20';
+    const radiusVal = Number($('search-radius')?.value || 0);
+    const radiusTag = radiusVal > 0 ? ` · ${radiusVal / 1000}km` : '';
     const labels = [
       ...(f.onlyGrabbableNow ? ['此刻可抢'] : []),
       ...f.subCategories.map(id => XC_CATEGORY_LABELS[id]).filter(Boolean),
     ];
-    mobileSummary.textContent = (count ? labels.join(' / ') : '默认全部') + ` · ${pagesVal}页`;
-    mobileSummary.className = count ? 'filter-badge is-active' : 'filter-badge';
+    mobileSummary.textContent = (count ? labels.join(' / ') : '默认全部') + ` · ${pagesVal}页${radiusTag}`;
+    mobileSummary.className = (count || radiusVal > 0) ? 'filter-badge is-active' : 'filter-badge';
   }
 }
 async function api(route, value) {
@@ -138,6 +140,137 @@ function freeMealBadge(match) {
 }
 const FAR_DISTANCE_METERS = 3000;
 const DISTANCE_MISMATCH_METERS = 1000;
+const FAVORITES_STORAGE_KEY = 'waimai-favorites';
+const SAVED_SEARCHES_KEY = 'waimai-saved-searches';
+const SEARCH_RADIUS_KEY = 'waimai-search-radius';
+let memoryFavorites = null;
+
+function normFavoriteKey(name) {
+  return String(name ?? '').normalize('NFKC').toLowerCase().replace(/[\s·・、，,。._/\\|—-]+/g, '');
+}
+function loadFavoritesSet() {
+  if (memoryFavorites instanceof Set) return memoryFavorites;
+  const set = new Set();
+  try {
+    const raw = globalThis.localStorage?.getItem?.(FAVORITES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          const key = typeof item === 'string' ? normFavoriteKey(item) : normFavoriteKey(item?.key ?? item?.name);
+          if (key) set.add(key);
+        }
+      }
+    }
+  } catch {}
+  memoryFavorites = set;
+  return set;
+}
+function persistFavoritesSet(set) {
+  memoryFavorites = set;
+  try { globalThis.localStorage?.setItem?.(FAVORITES_STORAGE_KEY, JSON.stringify([...set].slice(0, 300))); } catch {}
+}
+function favoriteKeysFor(store, match) {
+  const keys = [];
+  const add = name => { const k = normFavoriteKey(name); if (k && !keys.includes(k)) keys.push(k); };
+  add(store?.name);
+  if (match?.ratio?.name) add(match.ratio.name);
+  return keys;
+}
+function isFavoriteStore(store, match) {
+  const set = loadFavoritesSet();
+  return favoriteKeysFor(store, match).some(k => set.has(k));
+}
+function toggleFavoriteKey(rawKey) {
+  const key = normFavoriteKey(rawKey);
+  if (!key) return false;
+  const set = loadFavoritesSet();
+  const next = !set.has(key);
+  if (next) set.add(key);
+  else set.delete(key);
+  persistFavoritesSet(set);
+  return next;
+}
+function isNoReviewActivity(a) {
+  const cond = String(a?.condition ?? '');
+  return cond.includes('无需评价') || cond.includes('无需品鉴意见') || cond.includes('免评价') || cond.includes('免评');
+}
+function isSoldOutActivity(a) {
+  return a?.inventoryState === 'sold_out' || a?.inventory === 0;
+}
+function parseSearchQuery(raw) {
+  const include = [], exclude = [];
+  const tokens = String(raw ?? '').split(/[,，、|]+/).map(s => s.trim()).filter(Boolean);
+  for (const token of tokens) {
+    if (token.startsWith('!') || token.startsWith('！')) {
+      const term = token.slice(1).trim().normalize('NFKC').toLowerCase();
+      if (term) exclude.push(term);
+    } else {
+      const term = token.normalize('NFKC').toLowerCase();
+      if (term) include.push(term);
+    }
+  }
+  return { include, exclude, active: include.length > 0 || exclude.length > 0 };
+}
+function matchesSearchQuery(names, parsed) {
+  if (!parsed.active) return true;
+  const normalized = names.filter(Boolean).map(n => String(n).normalize('NFKC').toLowerCase());
+  if (parsed.exclude.some(term => normalized.some(name => name.includes(term)))) return false;
+  if (!parsed.include.length) return true;
+  return parsed.include.some(term => normalized.some(name => name.includes(term)));
+}
+function netSortScore(store, match, kind) {
+  if (match) {
+    if (typeof bestCombination !== 'function') return Infinity;
+    const best = bestCombination(match.full.activities, match.ratio.activities);
+    return best && best.status === 'ok' && Number.isFinite(best.net) ? best.net : Infinity;
+  }
+  if (kind === 'full') {
+    let best = Infinity;
+    for (const a of store.activities || []) {
+      if (Number.isFinite(a?.minPay) && Number.isFinite(a?.rebate)) {
+        const diff = a.minPay - a.rebate;
+        if (diff < best) best = diff;
+      }
+    }
+    return best;
+  }
+  if (kind === 'ratio') {
+    let best = -Infinity;
+    for (const a of store.activities || []) {
+      if (Number.isFinite(a?.ratioPercent) && a.ratioPercent > best) best = a.ratioPercent;
+    }
+    return best > -Infinity ? -best : Infinity;
+  }
+  return Infinity;
+}
+function rateSortScore(store, match, kind) {
+  if (match) {
+    let best = -Infinity;
+    for (const a of match.ratio.activities || []) {
+      if (Number.isFinite(a?.ratioPercent) && a.ratioPercent > best) best = a.ratioPercent;
+    }
+    return best;
+  }
+  if (kind === 'full') {
+    let best = -Infinity;
+    for (const a of store.activities || []) {
+      if (Number.isFinite(a?.minPay) && a.minPay > 0 && Number.isFinite(a?.rebate)) {
+        const pct = (a.rebate / a.minPay) * 100;
+        if (pct > best) best = pct;
+      }
+    }
+    return best;
+  }
+  if (kind === 'ratio') {
+    let best = -Infinity;
+    for (const a of store.activities || []) {
+      if (Number.isFinite(a?.ratioPercent) && a.ratioPercent > best) best = a.ratioPercent;
+    }
+    return best;
+  }
+  return -Infinity;
+}
 function validDistance(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
 }
@@ -221,32 +354,60 @@ function row(store, kind, match, index) {
     ? `<button type="button" class="open-xiaochan" data-open-xiaochan-name="${esc(store.name)}" aria-label="去小蚕打开 ${esc(store.name)}">去小蚕</button>`
     : '';
   const copyLabel = globalThis.mobileApp ? '复制店名' : '复制';
+  const favKey = normFavoriteKey(store.name);
+  const isFav = isFavoriteStore(store, match);
+  const favBtn = `<button type="button" class="fav-store${isFav ? ' is-fav' : ''}" data-fav-key="${esc(favKey)}" data-fav-name="${esc(store.name)}" aria-pressed="${isFav}" aria-label="${isFav ? '取消收藏' : '收藏'} ${esc(store.name)}" title="${isFav ? '取消收藏' : '收藏常吃门店'}">${isFav ? '★' : '☆'}</button>`;
   const distWarning = distanceWarningMarkup(store, distInfo);
-  return `<article class="store${freeBadge ? ' is-free-card' : ''}"><div>${badges}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${openBtn}${openXiaochanBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">${copyLabel}</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}${distWarning}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  return `<article class="store${freeBadge ? ' is-free-card' : ''}${isFav ? ' is-fav-card' : ''}"><div>${badges}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${favBtn}${openBtn}${openXiaochanBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">${copyLabel}</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}${distWarning}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
   const report = demo || state?.report;
-  const search = $('search').value.trim().normalize('NFKC').toLowerCase();
+  const searchRaw = $('search')?.value?.trim?.() ?? '';
+  const parsedSearch = parseSearchQuery(searchRaw);
+  const saveSearchBtn = $('save-search');
+  if (saveSearchBtn) saveSearchBtn.disabled = !searchRaw;
   const onlyAvailable = !!$('only-available')?.checked;
-  const sortMode = $('sort-mode')?.value === 'distance' ? 'distance' : 'default';
+  const hideSoldOut = !!$('hide-sold-out')?.checked;
+  const onlyNoReview = !!$('only-no-review')?.checked;
+  const onlyProfit = !!$('only-profit')?.checked;
+  const onlyFavorites = !!$('only-favorites')?.checked;
+  const rawSort = $('sort-mode')?.value;
+  const sortMode = ['distance', 'net_asc', 'rate_desc'].includes(rawSort) ? rawSort : 'default';
   const hasRemaining = a => a?.inventoryState === 'reported_remaining' || (a?.inventoryState == null && typeof a?.inventory === 'number' && Number.isFinite(a.inventory) && a.inventory > 0);
+  const acceptsActivity = a => {
+    if (onlyAvailable && !hasRemaining(a)) return false;
+    if (hideSoldOut && isSoldOutActivity(a)) return false;
+    if (onlyNoReview && !isNoReviewActivity(a)) return false;
+    return true;
+  };
   let rows = report ? tab === 'overlap' ? [...report.matches, ...report.candidates].map(m => ({ store:m.full, match:m })) : (tab === 'full' ? report.fullStores : report.ratioStores).map(store => ({ store })) : [];
-  rows = rows.filter(({store, match}) => store.name.normalize('NFKC').toLowerCase().includes(search) || (match?.ratio?.name?.normalize('NFKC').toLowerCase().includes(search) ?? false));
+  rows = rows.filter(({store, match}) => matchesSearchQuery([store?.name, match?.ratio?.name], parsedSearch));
   const searchedCount = rows.length;
-  if (onlyAvailable) {
+  if (onlyFavorites) {
+    rows = rows.filter(({store, match}) => isFavoriteStore(store, match));
+  }
+  if (onlyAvailable || hideSoldOut || onlyNoReview) {
     rows = rows.flatMap(({store, match}) => {
       if (match) {
-        const fullActs = match.full.activities.filter(hasRemaining);
-        const ratioActs = match.ratio.activities.filter(hasRemaining);
+        const fullActs = match.full.activities.filter(acceptsActivity);
+        const ratioActs = match.ratio.activities.filter(acceptsActivity);
         if (!fullActs.length || !ratioActs.length) return [];
         const nextFull = { ...match.full, activities: fullActs }, nextRatio = { ...match.ratio, activities: ratioActs };
         return [{ store: nextFull, match: { ...match, full: nextFull, ratio: nextRatio } }];
       }
-      const acts = store.activities.filter(hasRemaining);
+      const acts = store.activities.filter(acceptsActivity);
       return acts.length ? [{ store: { ...store, activities: acts } }] : [];
     });
   }
+  if (onlyProfit && tab === 'overlap' && typeof bestCombination === 'function') {
+    rows = rows.filter(({match}) => {
+      if (!match) return false;
+      const best = bestCombination(match.full.activities, match.ratio.activities);
+      return Boolean(best && best.status === 'ok' && best.net <= 0);
+    });
+  }
   let missingDistanceCount = 0;
+  let unrankedCount = 0;
   if (sortMode === 'distance' && rows.length) {
     const decorated = rows.map((item, idx) => {
       const dist = resolveDistanceInfo(item.store, item.match).meters;
@@ -260,15 +421,55 @@ function renderList() {
       return a.idx - b.idx;
     });
     rows = decorated.map(entry => entry.item);
+  } else if (sortMode === 'net_asc' && rows.length) {
+    const decorated = rows.map((item, idx) => {
+      const score = netSortScore(item.store, item.match, tab);
+      if (!Number.isFinite(score)) unrankedCount++;
+      return { item, idx, score };
+    });
+    decorated.sort((a, b) => {
+      if (Number.isFinite(a.score) && Number.isFinite(b.score)) return a.score !== b.score ? a.score - b.score : a.idx - b.idx;
+      if (Number.isFinite(a.score)) return -1;
+      if (Number.isFinite(b.score)) return 1;
+      return a.idx - b.idx;
+    });
+    rows = decorated.map(entry => entry.item);
+  } else if (sortMode === 'rate_desc' && rows.length) {
+    const decorated = rows.map((item, idx) => {
+      const score = rateSortScore(item.store, item.match, tab);
+      if (!Number.isFinite(score)) unrankedCount++;
+      return { item, idx, score };
+    });
+    decorated.sort((a, b) => {
+      if (Number.isFinite(a.score) && Number.isFinite(b.score)) return a.score !== b.score ? b.score - a.score : a.idx - b.idx;
+      if (Number.isFinite(a.score)) return -1;
+      if (Number.isFinite(b.score)) return 1;
+      return a.idx - b.idx;
+    });
+    rows = decorated.map(entry => entry.item);
   }
+  const hasFilter = onlyAvailable || hideSoldOut || onlyNoReview || (onlyProfit && tab === 'overlap') || onlyFavorites;
   const filterStatus = $('filter-status');
   if (filterStatus) {
-    const active = Boolean(report && (onlyAvailable || sortMode === 'distance'));
+    const active = Boolean(report && (hasFilter || sortMode !== 'default'));
     filterStatus.hidden = !active;
     if (active) {
       const parts = [];
-      if (onlyAvailable) parts.push(`已开启本地筛选：仅显示接口明确有余量（>0）的活动，不含明确无名额与名额未知（${rows.length} / ${searchedCount} 家）`);
+      if (onlyAvailable && !hideSoldOut && !onlyNoReview && !onlyFavorites && !(onlyProfit && tab === 'overlap')) {
+        parts.push(`已开启本地筛选：仅显示接口明确有余量（>0）的活动，不含明确无名额与名额未知（${rows.length} / ${searchedCount} 家）`);
+      } else if (hasFilter) {
+        const flags = [
+          ...(onlyAvailable ? ['仅看有余量（>0）'] : []),
+          ...(hideSoldOut ? ['隐藏已抢光'] : []),
+          ...(onlyNoReview ? ['只看免评价'] : []),
+          ...(onlyProfit && tab === 'overlap' ? ['只看 0 元/倒赚'] : []),
+          ...(onlyFavorites ? ['只看收藏'] : []),
+        ];
+        parts.push(`已开启本地筛选（${flags.join(' + ')}）：当前符合 ${rows.length} / ${searchedCount} 家`);
+      }
       if (sortMode === 'distance') parts.push(missingDistanceCount > 0 ? `已按距离由近到远排序（${missingDistanceCount} 家距离未知排在末尾）` : '已按距离由近到远排序');
+      else if (sortMode === 'net_asc') parts.push(unrankedCount > 0 ? `已按到手最省钱排序（${unrankedCount} 家无法试算排在末尾）` : '已按到手最省钱排序');
+      else if (sortMode === 'rate_desc') parts.push(unrankedCount > 0 ? `已按返现比例由高到低排序（${unrankedCount} 家缺比例排在末尾）` : '已按返现比例由高到低排序');
       filterStatus.textContent = parts.join('；') + '。';
     } else {
       filterStatus.textContent = '';
@@ -277,8 +478,12 @@ function renderList() {
   if (rows.length) { $('result-list').innerHTML = rows.map(({store, match},index) => row(store, tab, match,index)).join(''); rows.forEach(({match},index)=>{if(match)bindCalculator(match,index);}); return; }
   let title = '从一个位置开始', detail = '设置位置后点击查询，或先查看演示。不会自动调用真实接口。';
   if (report) {
-    if (onlyAvailable && searchedCount > 0) { title = '当前筛选下没有明确有余量的商家'; detail = '「仅看有余量」仅保留接口明确返回余量大于 0 的活动，不含明确无名额与名额未知活动；取消勾选可查看完整名单。'; }
-    else if (search) { title = '没有找到这个名字'; detail = '试试更短的关键词，或切换到另一份名单。'; }
+    if (onlyFavorites && searchedCount > 0) { title = '当前列表中没有已收藏的门店'; detail = '点卡片上的星标 ☆ 即可收藏常吃门店；取消勾选「只看收藏」可查看完整名单。'; }
+    else if (onlyProfit && tab === 'overlap' && searchedCount > 0) { title = '当前筛选下没有 0 元免单或倒赚商家'; detail = '取消勾选「只看 0 元/倒赚」可查看其余可叠加的优惠商家。'; }
+    else if (onlyNoReview && searchedCount > 0) { title = '当前筛选下没有明确免评价的商家'; detail = '「只看免评价」仅保留活动条件明确标注免评的门店（重合页需两边均免评）；取消勾选可查看全部。'; }
+    else if (onlyAvailable && searchedCount > 0) { title = '当前筛选下没有明确有余量的商家'; detail = '「仅看有余量」仅保留接口明确返回余量大于 0 的活动，不含明确无名额与名额未知活动；取消勾选可查看完整名单。'; }
+    else if (hideSoldOut && searchedCount > 0) { title = '当前筛选下活动均已抢光'; detail = '取消勾选「隐藏已抢光」可查看全部活动。'; }
+    else if (parsedSearch.active) { title = '没有找到符合搜索条件的门店'; detail = '支持逗号分隔多词、感叹号排除词（如 奶茶,咖啡,!机场）；试试更短的关键词或切换名单。'; }
     else if (tab !== 'overlap') { title = '本次未取得有效名单'; detail = '请检查采集范围和错误信息；空名单不一定代表附近没有活动。'; }
     else if (report.status === 'partial' || report.status === 'blocked') { title = '采集不完整，暂不能判断重合'; detail = '仍可切换查看已取得的名单。上方提醒会说明未取得或未纳入的活动；无需因缺字段而反复查询。'; }
     else { title = '本次样本暂未发现重合'; detail = '不代表附近没有重合商家。可以查看两侧名单；分页覆盖和异名门店仍可能影响结果。'; }
@@ -314,6 +519,12 @@ function renderQueryControls() {
   const wait = Math.max(0, Math.ceil((state.nextAllowedAt - Date.now()) / 1000));
   $('query').disabled = state.busy || !!locationOperation || wait > 0 || !location;
   $('query').firstChild.textContent = state.busy ? '正在查询…' : wait ? `${wait} 秒后可查询` : '查询重合商家';
+  const stopBtn = $('stop-query');
+  if (stopBtn) {
+    stopBtn.hidden = !state.busy;
+    if (!state.busy) stopBtn.disabled = false;
+  }
+  if ($('search-radius')) $('search-radius').disabled = !!state.busy;
   $('query-hint').textContent = state.busy ? state.progress || '正在获取活动名单…' : wait ? '稍作等待，减少接口压力' : '手动查询 · 不会自动刷新接口';
   if (globalThis.mobileApp) $('query-hint').hidden = !state.busy && wait === 0;
   renderChannelPills();
@@ -336,19 +547,22 @@ function render() {
   $('demo-banner').hidden = !demo;
   $('scope-note').hidden = !report || !!demo;
   if (report && !demo) {
-    const stops = { upstream_end: '上游明确无下一页', page_limit: '达到本次请求上限，非全部商家', empty_page: '返回空页', short_page: '响应不足一页', missing_cursor: '未提供下一页游标', no_progress: '连续两次无新增门店', distance_limit: '超出 5km 配送半径自动停页', cooldown_cached: '45 分钟防封冷却复用缓存', cooldown_skipped: '45 分钟防封冷却跳过', token_missing: '未配置令牌跳过', waf: '上游拦截', auth_required:'要求登录或令牌失效', not_requested:'尚未请求', error: '请求失败' };
+    const stops = { upstream_end: '上游明确无下一页', page_limit: '达到本次请求上限，非全部商家', empty_page: '返回空页', short_page: '响应不足一页', missing_cursor: '未提供下一页游标', no_progress: '连续两次无新增门店', distance_limit: '超出 5km 配送半径自动停页', cooldown_cached: '45 分钟防封冷却复用缓存', cooldown_skipped: '45 分钟防封冷却跳过', token_missing: '未配置令牌跳过', waf: '上游拦截', auth_required:'要求登录或令牌失效', not_requested:'尚未请求', user_stopped:'已手动停止，保留已获取结果', error: '请求失败' };
     const channelLabel = { full: '小蚕满返', ratio: '小蚕比例返', xiaoxiao: '晓晓优选', waimai: '歪麦霸王餐' };
     const actual = report.pagination ? Object.entries(report.pagination).map(([kind, stats]) => {
       const label = channelLabel[kind] || kind;
       if (stats.stopReason === 'cooldown_cached') return `${label}：命中 45 分钟防封冷却，已复用上次缓存（满返 ${stats.fullStores ?? 0} 家 / 比例返 ${stats.ratioStores ?? 0} 家）`;
       if (stats.stopReason === 'cooldown_skipped' || stats.stopReason === 'token_missing') return `${label}：${stops[stats.stopReason]}`;
-      return `${label}：请求 ${stats.requests} 次，取得 ${stats.stores} 家（${stops[stats.stopReason] || stats.stopReason || '停止原因未知'}）`;
+      const pointsText = stats.plannedPoints > 1 ? `，完成 ${stats.completedPoints ?? 0}/${stats.plannedPoints} 个扫描点` : '';
+      return `${label}：请求 ${stats.requests} 次${pointsText}，取得 ${stats.stores} 家（${stops[stats.stopReason] || stats.stopReason || '停止原因未知'}）`;
     }).join('；') + '。' : '';
     const scopeKey = state.attempt?.context?.queryId ?? state.attempt?.generatedAt ?? report.context?.queryId ?? report.generatedAt;
     if (scopeNoticeKey !== scopeKey) { $('scope-note').open = false; scopeNoticeKey = scopeKey; }
     const filterSummary = describeXiaochanFilters(report.context?.xiaochanFilters);
-    $('scope-summary').textContent = !state.resultMatchesLocation ? '历史结果，与当前位置不同 · 采集范围与统计' : filterSummary ? '采集范围与统计 · 已启用小蚕上游筛选（有限样本）' : '采集范围与统计 · 有限样本，非全量';
-    $('scope-detail').textContent = [!state.resultMatchesLocation ? '以下为历史结果，不对应当前设置的位置。重新查询后才会更新。' : '', filterSummary ? `本次小蚕满返上游筛选：${filterSummary}（仅作用于小蚕满返，不代表未筛选全量）。` : '', report.status === 'partial' ? '本次取得了部分名单，重合结论可能漏项。具体原因见上方提醒。' : '这是一次有限样本，不保证全量；已自动过滤闪购与非美团活动。', actual, '歪麦内置 45 分钟防封硬冷却；时间未提供不代表全天有效。'].filter(Boolean).join(' ');
+    const radiusMeters = Number(report.context?.searchRadiusMeters || 0);
+    const radiusSummary = radiusMeters > 0 ? `小蚕周边 ${radiusMeters / 1000} 公里多点扩搜` : '';
+    $('scope-summary').textContent = !state.resultMatchesLocation ? '历史结果，与当前位置不同 · 采集范围与统计' : (filterSummary || radiusSummary) ? `采集范围与统计 · ${[radiusSummary, filterSummary ? '已启用小蚕上游筛选' : ''].filter(Boolean).join(' / ')}（有限样本）` : '采集范围与统计 · 有限样本，非全量';
+    $('scope-detail').textContent = [!state.resultMatchesLocation ? '以下为历史结果，不对应当前设置的位置。重新查询后才会更新。' : '', radiusSummary ? `本次已开启${radiusSummary}，仅保留距离明确在 ${radiusMeters / 1000} 公里以内的门店；晓晓与歪麦仍保持单点。` : '', filterSummary ? `本次小蚕满返上游筛选：${filterSummary}（仅作用于小蚕满返，不代表未筛选全量）。` : '', report.status === 'partial' ? '本次取得了部分名单，重合结论可能漏项。具体原因见上方提醒。' : '这是一次有限样本，不保证全量；已自动过滤闪购与非美团活动。', actual, '歪麦内置 45 分钟防封硬冷却；时间未提供不代表全天有效。'].filter(Boolean).join(' ');
   }
   const attempt = state.attempt;
   const errors = !demo && attempt ? attempt.errors || [] : [];
@@ -472,9 +686,79 @@ if ($('clear-waimai-token')) {
 }
 $('query').onclick = async () => {
   $('query').disabled = true; demo = null; message('');
-  try { state = await api('/api/query', { pages:Number($('pages').value), locationKey:state.locationKey, xiaochanFilters:currentXiaochanFilters() }); render(); poll(); }
+  const searchRadiusMeters = Number($('search-radius')?.value || 0);
+  try { state = await api('/api/query', { pages:Number($('pages').value), locationKey:state.locationKey, xiaochanFilters:currentXiaochanFilters(), ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}) }); render(); poll(); }
   catch(e) { message(e.message, true); await refresh(); }
 };
+if ($('stop-query')) {
+  $('stop-query').onclick = async () => {
+    if (!state?.busy) return;
+    $('stop-query').disabled = true;
+    try { state = await api('/api/query/stop', {}); renderQueryControls(); }
+    catch (e) { message(e.message, true); }
+  };
+}
+function loadSavedSearches() {
+  try {
+    const raw = globalThis.localStorage?.getItem?.(SAVED_SEARCHES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(s => typeof s === 'string' && s.trim()).slice(0, 16) : [];
+  } catch { return []; }
+}
+function persistSavedSearches(list) {
+  try { globalThis.localStorage?.setItem?.(SAVED_SEARCHES_KEY, JSON.stringify(list.slice(0, 16))); } catch {}
+}
+function renderSavedSearches() {
+  const box = $('saved-searches'), listEl = $('saved-search-list');
+  if (!box || !listEl) return;
+  const items = loadSavedSearches();
+  box.hidden = !items.length;
+  listEl.replaceChildren();
+  for (const term of items) {
+    const chip = document.createElement('span');
+    chip.className = 'recent-chip saved-chip';
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'recent-pick';
+    pick.textContent = term;
+    pick.onclick = () => {
+      if ($('search')) $('search').value = term;
+      renderList();
+    };
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'recent-delete';
+    del.textContent = '×';
+    del.setAttribute('aria-label', '删除常用搜索 ' + term);
+    del.onclick = () => {
+      persistSavedSearches(loadSavedSearches().filter(x => x !== term));
+      renderSavedSearches();
+    };
+    chip.append(pick, del);
+    listEl.append(chip);
+  }
+}
+if ($('save-search')) {
+  $('save-search').onclick = () => {
+    const term = $('search')?.value?.trim?.() ?? '';
+    if (!term) return;
+    const next = [term, ...loadSavedSearches().filter(x => x !== term)].slice(0, 16);
+    persistSavedSearches(next);
+    renderSavedSearches();
+    message('已保存常用搜索词「' + term + '」。');
+  };
+}
+if ($('search-radius')) {
+  try {
+    const savedRadius = globalThis.localStorage?.getItem?.(SEARCH_RADIUS_KEY);
+    if (savedRadius && ['0', '3000', '5000', '10000'].includes(savedRadius)) $('search-radius').value = savedRadius;
+  } catch {}
+  $('search-radius').addEventListener('change', () => {
+    try { globalThis.localStorage?.setItem?.(SEARCH_RADIUS_KEY, $('search-radius').value); } catch {}
+    renderXiaochanFilters();
+  });
+}
+renderSavedSearches();
 if ($('xc-only-grabbable')) $('xc-only-grabbable').addEventListener('change', renderXiaochanFilters);
 if ($('pages')) $('pages').addEventListener('change', renderXiaochanFilters);
 if (typeof document?.querySelectorAll === 'function') {
@@ -514,6 +798,10 @@ $('demo').onclick = async () => {
 $('leave-demo').onclick = () => { demo = null; $('search').value = ''; render(); };
 $('search').addEventListener('input', renderList);
 if ($('only-available')) $('only-available').addEventListener('change', renderList);
+if ($('hide-sold-out')) $('hide-sold-out').addEventListener('change', renderList);
+if ($('only-no-review')) $('only-no-review').addEventListener('change', renderList);
+if ($('only-profit')) $('only-profit').addEventListener('change', renderList);
+if ($('only-favorites')) $('only-favorites').addEventListener('change', renderList);
 if ($('sort-mode')) $('sort-mode').addEventListener('change', renderList);
 document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { tab = button.dataset.tab; $('search').value = ''; render(); });
 setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && (state.nextAllowedAt > Date.now() - 1500 || state.waimaiCooldown?.nextAllowedAt > Date.now() - 1500)) renderQueryControls(); }, 250);
@@ -717,6 +1005,14 @@ async function copyTextToClipboard(text) {
 
 $('result-list')?.addEventListener('click', async event => {
  const target = event?.target;
+ const favButton = typeof target?.closest === 'function' ? target.closest('.fav-store') : (target?.dataset?.favKey ? target : null);
+ if (favButton?.dataset?.favKey) {
+  const added = toggleFavoriteKey(favButton.dataset.favKey);
+  const storeName = favButton.dataset.favName || '该门店';
+  message(added ? `已收藏「${storeName}」（保存在本机）。` : `已取消收藏「${storeName}」。`);
+  renderList();
+  return;
+ }
  const openButton = typeof target?.closest === 'function' ? target.closest('.open-meituan') : (target?.dataset?.openName ? target : null);
  if (openButton?.dataset?.openName) {
   if (!globalThis.mobileApp?.openMeituan) return;

@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildReport, demoReport, searchLocations } from './poc.mjs';
-import { normalizeXiaochanFilters } from './core.mjs';
+import { normalizeXiaochanFilters, normalizeSearchRadius } from './core.mjs';
 
 import { collectAll } from './collector.mjs';
 import { reverseLocation, normalizeRecentLocations, upsertRecentLocations } from './location.mjs';
@@ -77,7 +77,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
   try { const dir = path.join(dataDir, 'query-diagnostics'); const names = (await fs.readdir(dir)).filter(n => n.endsWith('.json')).sort().reverse(); if (names[0]) latestDiagnostic = await readJson(path.join(dir, names[0]), null); } catch { /* 最近诊断缺失不影响启动。 */ }
   if (snapshot.attempt?.status === 'running') snapshot.attempt = { ...snapshot.attempt, status: 'blocked', errors: [{ source: 'query', message: '服务曾在查询中重启，请手动重试；上次结果保留' }] };
   const token = crypto.randomBytes(24).toString('hex');
-  let busy = false, settingsBusy = false, progress = '', nextAllowedAt = 0;
+  let busy = false, settingsBusy = false, progress = '', nextAllowedAt = 0, activeAbort = null;
   const keyOf = loc => loc ? crypto.createHash('sha256').update(JSON.stringify([loc.lat, loc.lng, loc.adcode])).digest('hex') : null;
   const effectiveXxToken = () => credentials.xiaoxiaoToken || (process.env.XX_TOKEN ?? '').trim();
   const effectiveWmToken = () => credentials.waimaiToken || (process.env.WM_TOKEN ?? '').trim();
@@ -178,21 +178,32 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
           try { await writeJson(configFile, { location, recentLocations }); settings = { location, recentLocations }; } finally { settingsBusy = false; }
           return send(200, state());
         }
+        if (url.pathname === '/api/query/stop') {
+          if (busy && activeAbort && !activeAbort.signal.aborted) {
+            progress = '正在停止查询，保留已获取结果…';
+            activeAbort.abort();
+          }
+          return send(200, state());
+        }
         if (url.pathname === '/api/query') {
           if (busy || settingsBusy) throw fail(409, '查询或位置保存已经在进行中，请等待');
           if (!settings.location) throw fail(400, '请先设置查询位置');
           if (input.locationKey !== keyOf(settings.location)) throw fail(409, '位置已在其他页面修改，请刷新后确认位置再查询');
           const pages = input.pages ?? 20;
           if (![10, 20].includes(pages)) throw fail(400, '每类页数只可选 10 或 20');
-          let xiaochanFilters;
-          try { xiaochanFilters = normalizeXiaochanFilters(input.xiaochanFilters, { strict: true }); }
-          catch (error) { throw fail(400, error.message); }
+          let xiaochanFilters, searchRadiusMeters;
+          try {
+            xiaochanFilters = normalizeXiaochanFilters(input.xiaochanFilters, { strict: true });
+            searchRadiusMeters = normalizeSearchRadius(input.searchRadiusMeters ?? 0, { strict: true });
+          } catch (error) { throw fail(400, error.message); }
           if (Date.now() < nextAllowedAt) throw fail(429, '请稍等片刻再查询，避免频繁请求上游');
           busy = true; progress = '准备查询…'; nextAllowedAt = Date.now() + cooldownMs;
+          activeAbort = new AbortController();
+          const abortSignal = activeAbort.signal;
           const location = { ...settings.location };
-          const context = { queryId: crypto.randomUUID(), codeVersion, locationLabel: location.label, locationKey: keyOf(location), pages, xiaochanFilters };
+          const context = { queryId: crypto.randomUUID(), codeVersion, locationLabel: location.label, locationKey: keyOf(location), pages, xiaochanFilters, ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}) };
           snapshot.attempt = { status: 'running', context, generatedAt: new Date().toISOString(), errors: [] };
-          try { await writeJson(stateFile, snapshot); } catch { busy = false; progress = ''; throw fail(503, '无法保存查询状态，尚未开始请求上游'); }
+          try { await writeJson(stateFile, snapshot); } catch { busy = false; activeAbort = null; progress = ''; throw fail(503, '无法保存查询状态，尚未开始请求上游'); }
           send(202, state());
           void (async () => {
             const started = Date.now(); let diagnosticData = {};
@@ -202,6 +213,8 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
                 location,
                 locationKey: context.locationKey,
                 xiaochanFilters,
+                ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}),
+                signal: abortSignal,
                 log: message => { progress = message; },
                 tokens: { xiaoxiao: xxToken, waimai: wmToken },
                 hasXiaoxiaoToken: Boolean(xxToken),
@@ -211,7 +224,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
               });
               diagnosticData = data;
               if (data.waimaiCache) snapshot.channelCache = { ...(snapshot.channelCache ?? {}), waimai: data.waimaiCache };
-              const report = { ...buildReport(data), context };
+              const report = { ...buildReport({ ...data, ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}) }), context };
               snapshot.attempt = { status: report.status, generatedAt: report.generatedAt, context, errors: report.errors, pagination: report.pagination };
               // 全部失败时保留上次名单，并单独显示失败状态。
               if (report.status !== 'blocked') snapshot.report = report;
@@ -219,18 +232,18 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
               snapshot.attempt = { status: 'blocked', generatedAt: new Date().toISOString(), context, errors: [{ source: 'query', message: error.name === 'TimeoutError' ? '接口请求超时，请稍后重试' : String(error.message).slice(0, 300) }] };
             }
             try {
-              latestDiagnostic = diagnosticSummary({ ...diagnosticData, config: { hasAmapKey: !!process.env.AMAP_KEY, publicMode: !!cloudOrigin, hasXiaoxiaoToken: Boolean(xxToken), hasWaimaiToken: Boolean(wmToken) }, xiaochanFilters, queryId: context.queryId, codeVersion, pages, durationMs: Date.now() - started, status: snapshot.attempt.status, errors: snapshot.attempt.errors });
+              latestDiagnostic = diagnosticSummary({ ...diagnosticData, config: { hasAmapKey: !!process.env.AMAP_KEY, publicMode: !!cloudOrigin, hasXiaoxiaoToken: Boolean(xxToken), hasWaimaiToken: Boolean(wmToken) }, xiaochanFilters, ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}), queryId: context.queryId, codeVersion, pages, durationMs: Date.now() - started, status: snapshot.attempt.status, errors: snapshot.attempt.errors });
               await saveDiagnostic(path.join(dataDir, 'query-diagnostics'), latestDiagnostic);
             } catch { /* 诊断失败不影响业务及 busy 释放。 */ }
             try { await writeJson(stateFile, snapshot); }
             catch { snapshot.attempt = { ...snapshot.attempt, persistenceError: '结果未能保存到本机，关闭服务后可能丢失' }; }
-            finally { busy = false; progress = ''; nextAllowedAt = Date.now() + cooldownMs; }
+            finally { busy = false; activeAbort = null; progress = ''; nextAllowedAt = Date.now() + cooldownMs; }
           })();
           return;
         }
       }
       if (req.method === 'GET') {
-        const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/calculator.mjs': ['calculator.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+        const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/calculator.mjs': ['calculator.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/desktop-widget.css': ['desktop-widget.css', 'text/css'] };
         if (url.pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
         const asset = assets[url.pathname];
         if (asset) { const content = await fs.readFile(path.join(root, 'web', asset[0])); res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' }); return res.end(content); }

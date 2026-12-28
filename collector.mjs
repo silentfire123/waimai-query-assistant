@@ -35,41 +35,45 @@ export async function collectAll(pages = 20, options = {}) {
   }
   const xiaochanMs = clock() - xcStarted;
 
-  // 2. 晓晓优选（仅在配置了 xx-token 时拉取，未配置直接跳过防假数据）
+  // 2. 晓晓优选（仅在配置了 xx-token 时拉取，未配置直接跳过防假数据；若用户已中止则跳过）
   const xxToken = typeof options.tokens?.xiaoxiao === 'string' ? options.tokens.xiaoxiao : (typeof getConfig('XX_TOKEN') === 'string' ? getConfig('XX_TOKEN') : '');
   const hasXiaoxiaoToken = resolveBool(options.hasXiaoxiaoToken, xxToken, 'HAS_XX_TOKEN');
   const xxStarted = clock();
-  const xx = await queryXiaoxiao({
-    location: options.location,
-    token: xxToken,
-    hasToken: hasXiaoxiaoToken,
-    maxPages: Math.min(10, pages),
-    log,
-    pause: options.pause,
-    fetchFn: options.fetchFn,
-    decrypt: options.decryptXiaoxiao,
-  });
+  const xx = options.signal?.aborted
+    ? { full: [], ratio: [], errors: [], coverage: ['晓晓优选：用户已停止查询，未再发起请求'], pagination: { plannedPages: 0, requests: 0, stores: 0, fullStores: 0, ratioStores: 0, stopReason: 'user_stopped', partial: true, pages: [] } }
+    : await queryXiaoxiao({
+      location: options.location,
+      token: xxToken,
+      hasToken: hasXiaoxiaoToken,
+      maxPages: Math.min(10, pages),
+      log,
+      pause: options.pause,
+      fetchFn: options.fetchFn,
+      decrypt: options.decryptXiaoxiao,
+    });
   const xiaoxiaoMs = clock() - xxStarted;
 
-  // 3. 歪麦霸王餐（45 分钟持久化防封冷却；冷却期内直接复用缓存，绝不发歪麦请求）
+  // 3. 歪麦霸王餐（45 分钟持久化防封冷却；冷却期内直接复用缓存，绝不发歪麦请求；始终仅单点不扩搜）
   const wmToken = typeof options.tokens?.waimai === 'string' ? options.tokens.waimai : (typeof getConfig('WM_TOKEN') === 'string' ? getConfig('WM_TOKEN') : '');
   const hasWaimaiToken = resolveBool(options.hasWaimaiToken, wmToken, 'HAS_WM_TOKEN');
   const wmStarted = clock();
-  const wm = await queryWaimai({
-    location: options.location,
-    locationKey: options.locationKey ?? null,
-    token: wmToken,
-    hasToken: hasWaimaiToken,
-    tokenFingerprint: options.waimaiTokenFingerprint ?? (typeof getConfig('WM_TOKEN_FP') === 'string' ? getConfig('WM_TOKEN_FP') : ''),
-    cache: options.waimaiCache ?? null,
-    cooldownMs: options.waimaiCooldownMs ?? WAIMAI_COOLDOWN_MS,
-    maxPages: 3,
-    clock,
-    log,
-    pause: options.pause,
-    fetchFn: options.fetchFn,
-    cryptoOps: options.waimaiCryptoOps,
-  });
+  const wm = options.signal?.aborted
+    ? { full: [], ratio: [], errors: [], coverage: ['歪麦霸王餐：用户已停止查询，未再发起请求'], pagination: { plannedPages: 0, requests: 0, stores: 0, fullStores: 0, ratioStores: 0, stopReason: 'user_stopped', partial: true, pages: [] }, nextCache: options.waimaiCache ?? null, cooldownInfo: null }
+    : await queryWaimai({
+      location: options.location,
+      locationKey: options.locationKey ?? null,
+      token: wmToken,
+      hasToken: hasWaimaiToken,
+      tokenFingerprint: options.waimaiTokenFingerprint ?? (typeof getConfig('WM_TOKEN_FP') === 'string' ? getConfig('WM_TOKEN_FP') : ''),
+      cache: options.waimaiCache ?? null,
+      cooldownMs: options.waimaiCooldownMs ?? WAIMAI_COOLDOWN_MS,
+      maxPages: 3,
+      clock,
+      log,
+      pause: options.pause,
+      fetchFn: options.fetchFn,
+      cryptoOps: options.waimaiCryptoOps,
+    });
   const waimaiMs = clock() - wmStarted;
 
   const totalMs = clock() - started;
