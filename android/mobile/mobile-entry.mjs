@@ -7,6 +7,7 @@ try {
  globalThis.mobileApp.locate=()=>nativeCall('locate');
  globalThis.mobileApp.exportDiagnostic=data=>nativeCall('export',{data});
  globalThis.mobileApp.copyText=text=>nativeCall('copy',{text});
+ globalThis.mobileApp.openMeituan=({name,meituanPoiId}={})=>nativeCall('openMeituan',{name,meituanPoiId:meituanPoiId??''});
  const openNativeSettings=async()=>{
   if(globalThis.mobileApp.isBusy()){const m=document.getElementById('message');if(m){m.hidden=false;m.textContent='正在查询，请结束后修改凭证';}return;}
   try{await nativeCall('settings');await globalThis.mobileAppRefresh?.();}

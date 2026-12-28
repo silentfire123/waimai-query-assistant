@@ -1,35 +1,44 @@
-/* APK-only compact utility layout; preserves the established light-paper & deep-green palette. */
+/* APK-only compact utility layout; shares the Sealos black-blue light/dark design tokens from style.css. */
 .top {
   height: 52px;
   padding: 0 14px;
   gap: 8px;
   flex-wrap: nowrap;
-  background: var(--paper);
 }
 .top .brand {
-  min-height: 44px;
-  font-size: 16px;
+  min-height: 40px;
+  font-size: 15.5px;
   gap: 8px;
 }
-.top .brand svg {
-  width: 24px;
-  height: 24px;
+.top .brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.top .brand-mark svg {
+  width: 15px;
+  height: 15px;
+}
+.top .theme-toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
 }
 .top .top-settings {
-  min-height: 36px;
-  min-width: 56px;
-  padding: 6px 12px;
+  min-height: 34px;
+  min-width: 52px;
+  padding: 5px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
+  border-radius: 9px;
+  background: var(--paper);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
 }
 .top .top-settings:hover {
   text-decoration: none;
-  background: var(--pale);
-  border-color: #9fc0ab;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
   color: var(--accent);
 }
 
@@ -39,8 +48,8 @@ main {
 
 /* Compact query panel */
 .query-panel {
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: 13px 14px;
+  border-radius: 13px;
 }
 .location-line {
   align-items: center;
@@ -58,20 +67,21 @@ main {
   line-height: 1.35;
 }
 #edit-location {
-  min-height: 34px;
+  min-height: 32px;
   padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
-  font-size: 12.5px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 12px;
 }
 
 .recent-locations {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
 }
 .recent-label {
   font-size: 11.5px;
@@ -91,7 +101,7 @@ main {
   flex-shrink: 0;
 }
 .recent-pick, .recent-delete {
-  min-height: 32px;
+  min-height: 30px;
 }
 .recent-pick {
   font-size: 12px;
@@ -105,14 +115,14 @@ main {
 
 #location-form {
   margin-top: 10px;
-  padding-top: 10px;
+  padding: 12px;
 }
 .location-picker label {
   margin: 4px 0 8px;
   font-size: 12.5px;
 }
 .location-picker input {
-  min-height: 42px;
+  min-height: 40px;
   padding: 8px 10px;
 }
 .form-actions {
@@ -121,19 +131,19 @@ main {
 }
 .form-actions .secondary,
 .form-actions .text-button {
-  min-height: 40px;
-  padding: 8px 12px;
-  font-size: 13px;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 12.5px;
 }
 .address-option {
-  min-height: 42px;
+  min-height: 40px;
   padding: 8px 10px;
   font-size: 13px;
 }
 
 .channels-line {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
   gap: 6px;
 }
 .channels-bar {
@@ -150,12 +160,12 @@ main {
 }
 .channel-pill {
   font-size: 11.5px;
-  padding: 3px 8px;
+  padding: 3px 9px;
 }
 
 /* Collapsible query options (Xiaochan filters + page limit) */
 .mobile-query-options {
-  margin-top: 8px;
+  margin-top: 9px;
   padding-top: 8px;
   border-top: 1px dashed var(--line);
   font-size: 13px;
@@ -166,9 +176,9 @@ main {
   justify-content: space-between;
   gap: 8px;
   list-style: none;
-  min-height: 36px;
+  min-height: 34px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.4;
 }
 .mobile-query-options > summary::-webkit-details-marker {
@@ -184,7 +194,7 @@ main {
 .mqo-title::before {
   content: '▸';
   font-size: 11px;
-  transition: transform .15s ease;
+  transition: transform 0.15s ease;
 }
 .mobile-query-options[open] .mqo-title::before {
   transform: rotate(90deg);
@@ -205,21 +215,21 @@ main {
   gap: 8px 12px;
 }
 .xc-filter-toggle {
-  min-height: 36px;
+  min-height: 34px;
   font-size: 13px;
 }
 .xc-filter-toggle input {
   min-height: 0;
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 .filter-chip {
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: 32px;
+  padding: 5px 12px;
   font-size: 12px;
 }
 #reset-xiaochan-filters {
-  min-height: 32px;
+  min-height: 30px;
   padding: 4px 8px;
   font-size: 12px;
 }
@@ -230,7 +240,7 @@ main {
   border-top: 1px dashed var(--line);
 }
 .mobile-options-body .pages select {
-  min-height: 38px;
+  min-height: 36px;
   padding: 6px 26px 6px 10px;
   font-size: 13px;
 }
@@ -245,10 +255,10 @@ main {
 }
 .primary {
   width: 100%;
-  min-height: 44px;
+  min-height: 43px;
   padding: 10px 16px;
-  font-size: 15px;
-  border-radius: 9px;
+  font-size: 14.5px;
+  border-radius: 10px;
   justify-content: center;
   gap: 8px;
 }
@@ -262,16 +272,16 @@ main {
   padding: 9px 12px;
   font-size: 12.5px;
   line-height: 1.55;
-  border-radius: 9px;
+  border-radius: 10px;
 }
 .notice summary {
-  min-height: 32px;
+  min-height: 30px;
   line-height: 1.55;
 }
 
 /* Results section */
 .results {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .section-top {
   gap: 8px;
@@ -287,50 +297,52 @@ main {
 }
 .query-summary {
   margin: 8px 0 4px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--muted);
 }
 
 .result-tools {
-  margin-top: 8px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 0 10px;
-  gap: 0;
+  margin-top: 10px;
+  gap: 8px;
 }
-nav {
+nav#tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  padding: 3px;
+}
+nav#tabs button {
+  min-height: 36px;
+  padding: 7px 2px;
+  font-size: 12.5px;
+  justify-content: center;
   gap: 4px;
 }
-nav button {
-  min-height: 40px;
-  padding: 9px 2px;
-  font-size: 13px;
-  text-align: center;
-}
-nav span {
-  margin-left: 3px;
-  font-size: 11.5px;
+nav#tabs span {
+  font-size: 11px;
+  padding: 1px 5px;
 }
 .result-filters {
-  padding: 4px 0;
+  width: 100%;
   gap: 10px;
 }
 .filter-toggle {
-  min-height: 36px;
+  min-height: 34px;
   font-size: 12.5px;
 }
 .filter-toggle input {
   min-height: 0;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
+}
+label.search {
+  flex: 1;
+  height: 36px;
 }
 .search input {
-  min-height: 36px;
-  padding: 6px 0;
+  min-height: 32px;
+  padding: 4px 0;
   font-size: 13px;
 }
 .filter-status {
@@ -340,12 +352,14 @@ nav span {
 }
 
 /* Compact store cards */
+#result-list {
+  margin-top: 10px;
+  gap: 10px;
+}
 .empty {
   padding: 28px 12px;
   margin-top: 8px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 .empty svg {
   width: 34px;
@@ -363,21 +377,17 @@ nav span {
 }
 
 .store {
-  margin-top: 8px;
-  padding: 12px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  padding: 13px;
+  border-radius: 12px;
   gap: 6px;
 }
 .badge-row {
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   gap: 5px;
 }
 .badge {
   font-size: 10.5px;
-  padding: 1px 6px;
-  margin-bottom: 0;
+  padding: 2px 7px;
 }
 .store-head {
   align-items: center;
@@ -388,6 +398,10 @@ nav span {
   font-size: 15px;
   line-height: 1.38;
 }
+.store-actions {
+  gap: 6px;
+}
+.open-meituan,
 .copy-store-name {
   min-height: 30px;
   padding: 4px 10px;
@@ -400,19 +414,16 @@ nav span {
 }
 
 .activity-groups {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   gap: 8px;
 }
-.activity-group + .activity-group {
-  padding-top: 8px;
-  border-top: 1px dashed var(--line);
+.activity-group {
+  padding: 10px 11px;
+  border-radius: 9px;
 }
 .activity-group h4 {
-  margin: 0 0 4px;
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 600;
-  gap: 6px;
+  margin: 0 0 5px;
+  font-size: 11.5px;
 }
 .activity-group h4 span {
   font-size: 11px;
@@ -425,23 +436,26 @@ nav span {
   line-height: 1.48;
 }
 .activities {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
+.activities strong {
+  font-size: 14px;
+}
 .activity-group .activity-time {
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: 3px;
+  font-size: 11.5px;
 }
 .activity-detail {
-  margin-top: 1px;
+  margin-top: 2px;
   font-size: 11.5px;
 }
 .more-activities {
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 12px;
 }
 .more-activities summary {
-  min-height: 30px;
+  min-height: 28px;
   padding: 2px 0;
   line-height: 1.5;
 }
@@ -452,36 +466,38 @@ nav span {
 /* Compact inline net preview + collapsible calculator drawer */
 .calculator.calculator-compact {
   margin-top: 10px;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 .calc-summary-row {
-  background: var(--pale);
-  border: 1px solid #cce0d2;
-  border-radius: 8px;
-  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 .calculator-compact .net {
+  display: block;
+  min-width: 0;
   margin: 0;
+  padding: 8px 11px;
   font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--accent);
+  line-height: 1.48;
+  border-radius: 9px;
 }
 .calc-drawer {
-  margin-top: 6px;
+  margin-top: 7px;
   font-size: 12.5px;
 }
 .calc-drawer > summary.calc-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 34px;
+  min-height: 32px;
   padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
+  border-radius: 8px;
+  background: var(--surface-subtle);
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   list-style: none;
 }
@@ -498,9 +514,9 @@ nav span {
 .calc-drawer-body {
   margin-top: 8px;
   padding: 10px;
-  background: #fafbfa;
+  background: var(--surface-subtle);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 9px;
 }
 .calc-drawer-body label {
   margin: 6px 0;
@@ -509,8 +525,8 @@ nav span {
 }
 .calc-drawer-body input,
 .calc-drawer-body select {
-  min-height: 40px;
-  padding: 8px 10px;
+  min-height: 38px;
+  padding: 7px 10px;
   font-size: 14px;
 }
 .calc-drawer-foot {
@@ -521,7 +537,7 @@ nav span {
 }
 .calc-drawer-foot .text-button {
   align-self: flex-start;
-  min-height: 34px;
+  min-height: 32px;
   padding: 4px 0;
   font-size: 12.5px;
 }
@@ -537,17 +553,17 @@ nav span {
   padding: 8px 12px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 12.5px;
 }
 .mobile-more-tools > summary {
-  min-height: 36px;
+  min-height: 34px;
   color: var(--muted);
   font-weight: 500;
   line-height: 1.5;
 }
 .mobile-more-body {
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px dashed var(--line);
   display: flex;
   flex-direction: column;
@@ -556,15 +572,16 @@ nav span {
 .mobile-more-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 .mobile-more-actions .text-button {
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 34px;
+  padding: 5px 12px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
   text-decoration: none;
   font-size: 12.5px;
 }
@@ -572,7 +589,7 @@ nav span {
   margin-top: 0;
 }
 .mobile-more-body #coverage summary {
-  min-height: 34px;
+  min-height: 32px;
 }
 .mobile-more-body #query-id {
   margin: 0;
@@ -593,17 +610,9 @@ footer p {
 }
 
 .back-to-top {
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: 38px;
+  padding: 7px 12px;
   right: 12px;
   bottom: 14px;
-  font-size: 12.5px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    scroll-behavior: auto !important;
-    animation: none !important;
-    transition: none !important;
-  }
+  font-size: 12px;
 }

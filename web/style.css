@@ -1,544 +1,1779 @@
-:root{
-  --bg:#f6f7f4;
-  --paper:#fff;
-  --ink:#1f302c;
-  --muted:#62716b;
-  --line:#dce3dd;
-  --accent:#236447;
-  --pale:#eaf2eb;
-  --warn:#795215;
-  --warn-bg:#fcf6e9;
-  --warn-line:#dfca9f;
-  --error:#9e342d;
-  --radius:12px;
-  color-scheme:light;
-  font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
-  font-size:15px;
-  background:var(--bg);
-  color:var(--ink)}
-  *{
-    box-sizing:border-box}
-    body{
-      margin:0}
-      button,input,select{
-        font:inherit}
-        button,a,input,select{
-          -webkit-tap-highlight-color:transparent}
-          button{
-            cursor:pointer}
-            button:disabled{
-              cursor:not-allowed;
-              opacity:.55}
-              button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{
-                outline:3px solid #86ae8f;
-                outline-offset:3px}
-                input,select{
-                  accent-color:var(--accent);
-                  caret-color:var(--accent)}
-                  ::selection{
-                    background:#c9e3ce;
-                    color:var(--ink)}
-                    [hidden]{
-                      display:none!important}
-                      svg{
-                        fill:none;
-                        stroke:currentColor;
-                        stroke-width:1.7;
-                        stroke-linecap:round;
-                        stroke-linejoin:round;
-                        flex-shrink:0}
-                        .top{
-                          height:80px;
-                          max-width:1120px;
-                          margin:auto;
-                          padding:0 32px;
-                          display:flex;
-                          align-items:center;
-                          justify-content:space-between;
-                          border-bottom:1px solid var(--line)}
-                          .brand{
-                            display:flex;
-                            align-items:center;
-                            gap:10px;
-                            color:var(--ink);
-                            text-decoration:none;
-                            font-weight:700;
-                            font-size:18px}
-                            .brand svg{
-                              width:31px;
-                              height:31px;
-                              color:var(--accent)}
-                              .local{
-                                font-size:12px;
-                                color:var(--muted);
-                                border:1px solid var(--line);
-                                border-radius:5px;
-                                padding:5px 9px}
-                                main{
-                                  max-width:1120px;
-                                  padding:44px 32px 24px;
-                                  margin:auto}
-                                  .intro h1{
-                                    font-size:34px;
-                                    line-height:1.45;
-                                    letter-spacing:-.025em;
-                                    margin:0;
-                                    font-weight:700;
-                                    text-wrap:balance}
-                                    .intro p{
-                                      color:var(--muted);
-                                      margin:12px 0 30px;
-                                      line-height:1.8}
-                                      .mobile-break{
-                                        display:none}
-                                        .query-panel{
-                                          background:var(--paper);
-                                          border:1px solid var(--line);
-                                          border-radius:var(--radius);
-                                          padding:24px 28px}
-                                          .location-line{
-                                            display:flex;
-                                            align-items:center;
-                                            justify-content:space-between;
-                                            gap:16px}
-                                            .location-line>div{
-                                              display:flex;
-                                              align-items:baseline;
-                                              gap:16px;
-                                              flex-wrap:wrap;
-                                              min-width:0}
-                                              .field-label{
-                                                font-size:13px;
-                                                color:var(--muted)}
-                                                #location-name{
-                                                  font-size:17px;
-                                                  overflow-wrap:anywhere}
-                                                  #location-detail{
-                                                    font-size:12px;
-                                                    color:var(--muted);
-                                                    font-variant-numeric:tabular-nums}
-                                                    .text-button{
-                                                      background:transparent;
-                                                      border:0;
-                                                      color:var(--accent);
-                                                      padding:7px 0;
-                                                      white-space:nowrap;
-                                                      font-size:13px;
-                                                      text-decoration-thickness:1px;
-                                                      text-underline-offset:4px}
-                                                      .text-button:hover{
-                                                        text-decoration:underline}
-                                                        .query-actions{
-                                                          display:flex;
-                                                          align-items:end;
-                                                          justify-content:space-between;
-                                                          border-top:1px solid var(--line);
-                                                          margin-top:22px;
-                                                          padding-top:22px;
-                                                          gap:18px}
-                                                          .pages{
-                                                            font-size:13px;
-                                                            color:var(--muted);
-                                                            display:flex;
-                                                            align-items:center;
-                                                            gap:12px}
-                                                            select,input{
-                                                              color:var(--ink);
-                                                              background:var(--paper);
-                                                              border:1px solid #b9c8be;
-                                                              border-radius:6px;
-                                                              padding:10px 12px;
-                                                              min-width:0}
-                                                              select{
-                                                                padding:10px 30px 10px 12px}
-                                                                .run-area{
-                                                                  display:flex;
-                                                                  align-items:center;
-                                                                  gap:20px}
-                                                                  #query-hint{
-                                                                    color:var(--muted);
-                                                                    font-size:12px}
-                                                                    .primary,.secondary{
-                                                                      border:1px solid var(--accent);
-                                                                      border-radius:7px;
-                                                                      font-weight:600;
-                                                                      padding:12px 18px}
-                                                                      .primary{
-                                                                        background:var(--accent);
-                                                                        color:white;
-                                                                        display:flex;
-                                                                        gap:20px;
-                                                                        align-items:center;
-                                                                        min-height:46px}
-                                                                        .primary:hover:not(:disabled){
-                                                                          background:#184c35}
-                                                                          .primary svg{
-                                                                            height:18px;
-                                                                            width:18px}
-                                                                            .secondary{
-                                                                              background:var(--pale);
-                                                                              color:var(--accent)}
-                                                                              #location-form{
-                                                                                margin-top:22px;
-                                                                                border-top:1px solid var(--line);
-                                                                                padding-top:8px}
-                                                                                .form-help{
-                                                                                  font-size:12px;
-                                                                                  color:var(--muted);
-                                                                                  line-height:1.8}
-                                                                                  .fields{
-                                                                                    display:grid;
-                                                                                    grid-template-columns:1.4fr 1fr 1fr 1fr;
-                                                                                    gap:14px}
-                                                                                    .fields label{
-                                                                                      font-size:13px;
-                                                                                      display:flex;
-                                                                                      flex-direction:column;
-                                                                                      gap:8px}
-                                                                                      .fields input{
-                                                                                        width:100%}
-                                                                                        .form-actions{
-                                                                                          display:flex;
-                                                                                          align-items:center;
-                                                                                          gap:22px;
-                                                                                          margin-top:18px}
-                                                                                          .results{
-                                                                                            margin-top:38px}
-                                                                                            .section-top{
-                                                                                              display:flex;
-                                                                                              justify-content:space-between;
-                                                                                              align-items:center;
-                                                                                              gap:16px}
-                                                                                              h2{
-                                                                                                font-size:21px;
-                                                                                                margin:0}
-                                                                                                #result-meta{
-                                                                                                  color:var(--muted);
-                                                                                                  font-size:12px;
-                                                                                                  line-height:1.8;
-                                                                                                  margin:8px 0 0;
-                                                                                                  overflow-wrap:anywhere}
-                                                                                                  .result-tools{
-                                                                                                    display:flex;
-                                                                                                    justify-content:space-between;
-                                                                                                    align-items:center;
-                                                                                                    margin:22px 0 0;
-                                                                                                    border-bottom:1px solid var(--line);
-                                                                                                    gap:20px}
-                                                                                                    nav{
-                                                                                                      display:flex;
-                                                                                                      gap:25px}
-                                                                                                      nav button{
-                                                                                                        padding:15px 0;
-                                                                                                        border:0;
-                                                                                                        border-bottom:2px solid transparent;
-                                                                                                        background:transparent;
-                                                                                                        font-size:14px;
-                                                                                                        color:var(--muted);
-                                                                                                        white-space:nowrap}
-                                                                                                        nav button[aria-pressed=true]{
-                                                                                                          color:var(--accent);
-                                                                                                          border-bottom-color:var(--accent);
-                                                                                                          font-weight:700}
-                                                                                                          nav span{
-                                                                                                            margin-left:5px;
-                                                                                                            font-variant-numeric:tabular-nums;
-                                                                                                            font-size:12px}
-                                                                                                            label.search{
-                                                                                                              display:flex;
-                                                                                                              align-items:center;
-                                                                                                              gap:8px;
-                                                                                                              padding-bottom:8px}
-                                                                                                              .search svg{
-                                                                                                                width:17px;
-                                                                                                                height:17px;
-                                                                                                                color:var(--muted)}
-                                                                                                                .search input{
-                                                                                                                  width:170px;
-                                                                                                                  border:0;
-                                                                                                                  background:transparent;
-                                                                                                                  padding:9px 0;
-                                                                                                                  font-size:13px}
-                                                                                                                  .search input::placeholder{
-                                                                                                                    color:var(--muted)}
-                                                                                                                    .empty{
-                                                                                                                      text-align:center;
-                                                                                                                      padding:55px 16px 60px;
-                                                                                                                      border-bottom:1px solid var(--line)}
-                                                                                                                      .empty svg{
-                                                                                                                        width:44px;
-                                                                                                                        height:44px;
-                                                                                                                        color:#749380;
-                                                                                                                        margin-bottom:8px}
-                                                                                                                        .empty h3{
-                                                                                                                          font-size:17px;
-                                                                                                                          font-weight:600;
-                                                                                                                          margin:10px 0}
-                                                                                                                          .empty p{
-                                                                                                                            font-size:13px;
-                                                                                                                            color:var(--muted);
-                                                                                                                            line-height:1.9;
-                                                                                                                            max-width:510px;
-                                                                                                                            margin:8px auto}
-                                                                                                                            .store{
-                                                                                                                              padding:22px 0;
-                                                                                                                              border-bottom:1px solid var(--line);
-                                                                                                                              display:grid;
-                                                                                                                              grid-template-columns:minmax(0,1fr) auto;
-                                                                                                                              gap:16px}
-                                                                                                                              .store h3{
-                                                                                                                                font-size:16px;
-                                                                                                                                line-height:1.7;
-                                                                                                                                margin:0 0 8px;
-                                                                                                                                overflow-wrap:anywhere}
-                                                                                                                                .badge{
-                                                                                                                                  display:inline-block;
-                                                                                                                                  font-size:11px;
-                                                                                                                                  border:1px solid #aac5b3;
-                                                                                                                                  border-radius:4px;
-                                                                                                                                  color:var(--accent);
-                                                                                                                                  padding:2px 6px;
-                                                                                                                                  margin-bottom:8px}
-                                                                                                                                  .badge.candidate{
-                                                                                                                                    color:var(--warn);
-                                                                                                                                    border-color:#d6be8c}
-                                                                                                                                    .activities{
-                                                                                                                                      margin:0;
-                                                                                                                                      list-style:none;
-                                                                                                                                      padding:0;
-                                                                                                                                      font-size:13px;
-                                                                                                                                      line-height:1.9;
-                                                                                                                                      color:var(--muted)}
-                                                                                                                                      .activities strong{
-                                                                                                                                        color:var(--ink);
-                                                                                                                                        font-weight:600;
-                                                                                                                                        font-variant-numeric:tabular-nums}
-                                                                                                                                        .store-kind{
-                                                                                                                                          color:var(--muted);
-                                                                                                                                          font-size:12px;
-                                                                                                                                          padding-top:5px}
-                                                                                                                                          details{
-                                                                                                                                            margin-top:20px;
-                                                                                                                                            color:var(--muted);
-                                                                                                                                            font-size:12px}
-                                                                                                                                            summary{
-                                                                                                                                              cursor:pointer;
-                                                                                                                                              line-height:2}
-                                                                                                                                              details ul{
-                                                                                                                                                padding-left:20px;
-                                                                                                                                                line-height:1.9;
-                                                                                                                                                max-width:85ch}
-                                                                                                                                                details li{
-                                                                                                                                                  margin:8px 0}
-                                                                                                                                                  .notice,#message{
-                                                                                                                                                    font-size:13px;
-                                                                                                                                                    line-height:1.8;
-                                                                                                                                                    padding:12px 16px;
-                                                                                                                                                    border:1px solid var(--line);
-                                                                                                                                                    background:var(--pale);
-                                                                                                                                                    border-radius:7px;
-                                                                                                                                                    margin-top:16px;
-                                                                                                                                                    overflow-wrap:anywhere}
-                                                                                                                                                    .notice.error,#message.error{
-                                                                                                                                                      background:#fcf0ec;
-                                                                                                                                                      border-color:#e6c6be;
-                                                                                                                                                      color:var(--error)}
-                                                                                                                                                      .notice .text-button{
-                                                                                                                                                        margin-left:12px}
-                                                                                                                                                        footer{
-                                                                                                                                                          margin-top:38px;
-                                                                                                                                                          padding:20px 0;
-                                                                                                                                                          border-top:1px solid var(--line);
-                                                                                                                                                          font-size:12px;
-                                                                                                                                                          color:var(--muted);
-                                                                                                                                                          line-height:1.8}
-                                                                                                                                                          footer p{
-                                                                                                                                                            margin:0 0 5px}
-                                                                                                                                                            footer span{
-                                                                                                                                                              font-size:11px}
-                                                                                                                                                              html{
-                                                                                                                                                                scrollbar-color:#b4c6b8 var(--bg)}
-                                                                                                                                                                @media(max-width:850px){
-                                                                                                                                                                  .run-area{
-                                                                                                                                                                    align-items:flex-end;
-                                                                                                                                                                    flex-direction:column;
-                                                                                                                                                                    gap:8px}
-                                                                                                                                                                    .fields{
-                                                                                                                                                                      grid-template-columns:1fr 1fr}
-                                                                                                                                                                      .location-line>div{
-                                                                                                                                                                        gap:8px 14px}
-                                                                                                                                                                        #location-detail{
-                                                                                                                                                                          width:100%}
-                                                                                                                                                                        }
-                                                                                                                                                                        @media(max-width:540px){
-                                                                                                                                                                          .top{
-                                                                                                                                                                            height:66px;
-                                                                                                                                                                            padding:0 20px}
-                                                                                                                                                                            .brand{
-                                                                                                                                                                              font-size:16px}
-                                                                                                                                                                              .brand svg{
-                                                                                                                                                                                width:27px}
-                                                                                                                                                                                main{
-                                                                                                                                                                                  padding:30px 20px 18px}
-                                                                                                                                                                                  .intro h1{
-                                                                                                                                                                                    font-size:29px}
-                                                                                                                                                                                    .mobile-break{
-                                                                                                                                                                                      display:initial}
-                                                                                                                                                                                      .intro p{
-                                                                                                                                                                                        font-size:13px;
-                                                                                                                                                                                        margin-bottom:24px}
-                                                                                                                                                                                        .query-panel{
-                                                                                                                                                                                          padding:20px}
-                                                                                                                                                                                          .query-actions{
-                                                                                                                                                                                            align-items:stretch;
-                                                                                                                                                                                            flex-direction:column;
-                                                                                                                                                                                            gap:18px}
-                                                                                                                                                                                            .pages{
-                                                                                                                                                                                              justify-content:space-between}
-                                                                                                                                                                                              .pages select{
-                                                                                                                                                                                                max-width:65%}
-                                                                                                                                                                                                .run-area{
-                                                                                                                                                                                                  align-items:stretch;
-                                                                                                                                                                                                  gap:10px}
-                                                                                                                                                                                                  .primary{
-                                                                                                                                                                                                    justify-content:space-between}
-                                                                                                                                                                                                    #query-hint{
-                                                                                                                                                                                                      order:2;
-                                                                                                                                                                                                      text-align:center}
-                                                                                                                                                                                                      .location-line{
-                                                                                                                                                                                                        align-items:flex-start}
-                                                                                                                                                                                                        .fields{
-                                                                                                                                                                                                          grid-template-columns:1fr 1fr;
-                                                                                                                                                                                                          gap:14px 10px}
-                                                                                                                                                                                                          .fields label:first-child{
-                                                                                                                                                                                                            grid-column:1/-1}
-                                                                                                                                                                                                            .form-actions{
-                                                                                                                                                                                                              gap:12px;
-                                                                                                                                                                                                              flex-wrap:wrap}
-                                                                                                                                                                                                              .results{
-                                                                                                                                                                                                                margin-top:30px}
-                                                                                                                                                                                                                .result-tools{
-                                                                                                                                                                                                                  align-items:stretch;
-                                                                                                                                                                                                                  flex-direction:column;
-                                                                                                                                                                                                                  gap:4px;
-                                                                                                                                                                                                                  margin-top:14px}
-                                                                                                                                                                                                                  nav{
-                                                                                                                                                                                                                    justify-content:space-between;
-                                                                                                                                                                                                                    gap:8px}
-                                                                                                                                                                                                                    nav button{
-                                                                                                                                                                                                                      font-size:13px;
-                                                                                                                                                                                                                      padding:14px 0}
-                                                                                                                                                                                                                      label.search{
-                                                                                                                                                                                                                        border-top:1px solid var(--line);
-                                                                                                                                                                                                                        padding:4px 0}
-                                                                                                                                                                                                                        .search input{
-                                                                                                                                                                                                                          width:100%}
-                                                                                                                                                                                                                          .empty{
-                                                                                                                                                                                                                            padding:40px 8px}
-                                                                                                                                                                                                                            .store{
-                                                                                                                                                                                                                              gap:8px;
-                                                                                                                                                                                                                              grid-template-columns:1fr}
-                                                                                                                                                                                                                              .store-kind{
-                                                                                                                                                                                                                                display:none}
-                                                                                                                                                                                                                                footer{
-                                                                                                                                                                                                                                  margin-top:28px}
-                                                                                                                                                                                                                                  .section-top{
-                                                                                                                                                                                                                                    align-items:flex-start}
-                                                                                                                                                                                                                                  }
-
-/* 部分结果不是整轮失败：保留一处可读的非阻断提醒。 */
-.notice.warning{
-  color:var(--warn);
-  background:var(--warn-bg);
-  border-color:var(--warn-line);
+/* Sealos 极简黑蓝风：冷灰白画布 + 纯白轻阴影卡片 + 深炭黑主按钮 + 科技蓝点缀，支持浅色 / 暗色双主题 */
+:root {
+  --bg: #f6f8fb;
+  --bg-glow: radial-gradient(ellipse 85% 380px at 50% -120px, rgba(33, 155, 244, 0.09), transparent 72%);
+  --paper: #ffffff;
+  --topbar-bg: rgba(255, 255, 255, 0.84);
+  --surface-subtle: #f2f4f8;
+  --surface-hover: #e9eef5;
+  --ink: #111824;
+  --ink-secondary: #344054;
+  --muted: #667085;
+  --line: rgba(17, 24, 36, 0.09);
+  --line-strong: rgba(17, 24, 36, 0.16);
+  --primary-bg: #111824;
+  --primary-hover: #1e293b;
+  --primary-fg: #ffffff;
+  --accent: #0884dd;
+  --accent-bright: #219bf4;
+  --accent-soft: rgba(8, 132, 221, 0.085);
+  --accent-border: rgba(8, 132, 221, 0.25);
+  --pale: rgba(8, 132, 221, 0.085);
+  --success: #059669;
+  --success-dot: #10b981;
+  --success-bg: rgba(16, 185, 129, 0.09);
+  --success-border: rgba(16, 185, 129, 0.24);
+  --warn: #b45309;
+  --warn-dot: #f59e0b;
+  --warn-bg: #fffbeb;
+  --warn-line: rgba(217, 119, 6, 0.28);
+  --error: #dc2626;
+  --error-bg: #fef2f2;
+  --error-line: rgba(220, 38, 38, 0.24);
+  --free-fg: #c2410c;
+  --free-bg: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  --free-border: rgba(234, 88, 12, 0.30);
+  --src-xc-bg: rgba(16, 185, 129, 0.11);
+  --src-xc-fg: #047857;
+  --src-xx-bg: rgba(8, 132, 221, 0.11);
+  --src-xx-fg: #0369a1;
+  --src-wm-bg: rgba(234, 88, 12, 0.11);
+  --src-wm-fg: #c2410c;
+  --radius: 14px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.03);
+  --shadow-md: 0 10px 24px -6px rgba(16, 24, 40, 0.09), 0 2px 6px -2px rgba(16, 24, 40, 0.04);
+  --ring: 0 0 0 3px rgba(33, 155, 244, 0.22);
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-size: 14.5px;
+  background-color: var(--bg);
+  color: var(--ink);
 }
 
-/* 新功能沿用原卡片与表单体系，不改变页面布局。 */
-.calculator{border-top:1px solid var(--line,#e5e7eb);margin-top:16px;padding-top:14px;min-width:0}
-.calculator label,.location-picker label{display:flex;flex-direction:column;gap:6px;font-size:13px;margin:10px 0}
-.calculator input,.calculator select,.location-picker input{box-sizing:border-box;max-width:100%;min-width:0;width:100%;border:1px solid #ccd1d8;border-radius:8px;padding:10px;font:inherit;background:#fff;color:inherit}
-.calculator .net{display:block;font-weight:600;margin:10px 0;line-height:1.7;overflow-wrap:anywhere}
-.calculator summary{cursor:pointer;font-size:13px}
-.manual-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
-.address-option{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;border:1px solid #dde1e5;border-radius:8px;background:white;cursor:pointer;font:inherit}
-@media(max-width:560px){.manual-fields{grid-template-columns:1fr}.calculator{width:100%}.calculator select{font-size:16px}}
+:root[data-theme="dark"] {
+  --bg: #0a0e16;
+  --bg-glow: radial-gradient(ellipse 85% 380px at 50% -120px, rgba(56, 189, 248, 0.12), transparent 72%);
+  --paper: #111623;
+  --topbar-bg: rgba(13, 18, 29, 0.84);
+  --surface-subtle: #182032;
+  --surface-hover: #202b42;
+  --ink: #f3f6fa;
+  --ink-secondary: #cbd5e1;
+  --muted: #8b97ad;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.17);
+  --primary-bg: #f8fafc;
+  --primary-hover: #e2e8f0;
+  --primary-fg: #0a0e16;
+  --accent: #38bdf8;
+  --accent-bright: #60a5fa;
+  --accent-soft: rgba(56, 189, 248, 0.13);
+  --accent-border: rgba(56, 189, 248, 0.30);
+  --pale: rgba(56, 189, 248, 0.13);
+  --success: #34d399;
+  --success-dot: #34d399;
+  --success-bg: rgba(52, 211, 153, 0.12);
+  --success-border: rgba(52, 211, 153, 0.28);
+  --warn: #fbbf24;
+  --warn-dot: #fbbf24;
+  --warn-bg: rgba(245, 158, 11, 0.12);
+  --warn-line: rgba(245, 158, 11, 0.30);
+  --error: #f87171;
+  --error-bg: rgba(239, 68, 68, 0.12);
+  --error-line: rgba(239, 68, 68, 0.28);
+  --free-fg: #fdba74;
+  --free-bg: linear-gradient(135deg, rgba(234, 88, 12, 0.22) 0%, rgba(245, 158, 11, 0.14) 100%);
+  --free-border: rgba(251, 146, 60, 0.36);
+  --src-xc-bg: rgba(52, 211, 153, 0.14);
+  --src-xc-fg: #6ee7b7;
+  --src-xx-bg: rgba(56, 189, 248, 0.14);
+  --src-xx-fg: #7dd3fc;
+  --src-wm-bg: rgba(251, 146, 60, 0.16);
+  --src-wm-fg: #fdba74;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 12px 28px -6px rgba(0, 0, 0, 0.55);
+  --ring: 0 0 0 3px rgba(56, 189, 248, 0.24);
+  color-scheme: dark;
+}
 
-/* 提示保留风险摘要；原生 details 提供键盘操作和展开状态。 */
-.notice summary{cursor:pointer;display:list-item;overflow-wrap:anywhere}
-.notice #attempt-critical:not([hidden])+#attempt-details{margin-top:10px;padding-top:10px;border-top:1px dashed rgba(158,52,45,.28)}
-.notice summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:2px}
-.notice-detail{margin-top:12px;overflow-wrap:anywhere}
-.disclosure-toggle{white-space:nowrap;font-size:12px;margin-left:8px;text-decoration:underline;text-underline-offset:3px}
-.disclosure-toggle::after{content:'展开详情'}
-details[open]>summary>.disclosure-toggle::after{content:'收起详情'}
-button:disabled{cursor:not-allowed}
+* {
+  box-sizing: border-box;
+}
 
-/* 单渠道活动分区；复用纸面与绿色操作的既有界面。 */
-.query-summary{margin:16px 0;color:var(--ink);line-height:1.8;font-size:14px}
-.activity-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:18px 0}
-.activity-group{min-width:0}
-.activity-group h4{display:flex;align-items:baseline;gap:12px;margin:0 0 10px;font-size:14px}
-.activity-group h4 span{font-size:12px;color:var(--muted);font-weight:400}
-.activity-group .activities{padding:0;margin:0;list-style:none}
-.activity-group li+li{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-.activity-group p{margin:0;line-height:1.8;overflow-wrap:anywhere}
-.activity-group .activity-time{margin-top:5px;font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
-.activity-detail{font-size:12px;color:var(--muted)}
-.more-activities{margin-top:10px;font-size:13px}
-.more-activities summary{cursor:pointer;color:var(--accent);padding:4px 0}
-.more-activities[open] summary{margin-bottom:10px}
-@media(max-width:640px){.activity-groups{grid-template-columns:1fr;gap:18px}.activity-group+.activity-group{padding-top:16px;border-top:1px solid var(--line)}}
+html {
+  min-height: 100%;
+  background-color: var(--bg);
+  background-image: var(--bg-glow);
+  background-repeat: no-repeat;
+  scrollbar-color: var(--line-strong) var(--bg);
+}
 
-/* 最近使用地址快捷切换、本地筛选与回顶按钮 */
-.recent-locations{display:flex;align-items:flex-start;gap:12px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
-.recent-label{font-size:12px;color:var(--muted);white-space:nowrap;padding-top:6px}
-.recent-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0;flex:1}
-.recent-chip{display:inline-flex;align-items:stretch;max-width:100%;border:1px solid var(--line);border-radius:999px;background:var(--bg);overflow:hidden}
-.recent-chip.is-active{border-color:#9fc0ab;background:var(--pale)}
-.recent-pick{background:transparent;border:0;color:var(--ink);font-size:12px;padding:5px 10px 5px 12px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.recent-chip.is-active .recent-pick{color:var(--accent);font-weight:600}
-.recent-pick:hover:not(:disabled){color:var(--accent)}
-.recent-delete{background:transparent;border:0;border-left:1px solid var(--line);color:var(--muted);font-size:14px;line-height:1;padding:0 9px}
-.recent-chip.is-active .recent-delete{border-left-color:#bdd5c5}
-.recent-delete:hover:not(:disabled){color:var(--error);background:#fcf0ec}
-.result-filters{display:flex;align-items:center;gap:16px}
-.filter-toggle{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap;cursor:pointer;padding-bottom:8px;user-select:none}
-.filter-toggle input{width:15px;height:15px;margin:0;padding:0;cursor:pointer}
-.filter-status{margin:10px 0 0}
-.back-to-top{position:fixed;right:20px;bottom:24px;z-index:20;display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border:1px solid #aac5b3;border-radius:999px;background:var(--paper);color:var(--accent);font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(31,48,44,.12)}
-.back-to-top:hover{background:var(--pale)}
-.back-to-top svg{width:16px;height:16px}
-.store-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 8px}
-.store-head h3{margin:0;min-width:0;flex:1}
-.copy-store-name{flex-shrink:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--muted);font-size:12px;line-height:1.2;padding:5px 10px;white-space:nowrap}
-.copy-store-name:hover:not(:disabled){border-color:#9fc0ab;background:var(--pale);color:var(--accent)}
-.copy-store-name.is-copied{border-color:#9fc0ab;background:var(--pale);color:var(--accent);font-weight:600}
-@media(max-width:540px){.recent-locations{flex-direction:column;gap:8px}.recent-label{padding-top:0}.recent-pick{max-width:200px}.result-filters{justify-content:space-between;border-top:1px solid var(--line);padding:4px 0}.result-filters label.search{border-top:0;flex:1;padding:0}.filter-toggle{padding-bottom:0}.back-to-top{right:14px;bottom:18px}}
+body {
+  margin: 0;
+  min-height: 100%;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
 
-.channels-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-.channels-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.channel-pill{display:inline-flex;align-items:center;font-size:12px;padding:4px 10px;border-radius:999px;background:#f2f4f2;color:var(--muted);border:1px solid var(--line)}
-.channel-pill.is-ready{background:var(--pale);color:var(--accent);border-color:#b8d5c2}
-.channel-pill.is-cooldown{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
-.credentials-form{margin-top:12px;padding:14px 16px;background:#fafbfa;border:1px solid var(--line);border-radius:10px}
-.badge-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}
-.badge.free-meal{background:#fff0eb;color:#b4341e;border:1px solid #f0b6a8}
-.source-pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:1px}
-.source-xiaochan{background:#e8f4ec;color:#1d6340}
-.source-xiaoxiao{background:#e9f1fc;color:#1e56a0}
-.source-waimai{background:#fcf1e2;color:#99530f}
-.xiaochan-filters{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
-.xiaochan-filters-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.xiaochan-filters-head>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
-.filter-badge{font-size:12px;color:var(--muted);background:#f2f4f2;border:1px solid var(--line);border-radius:999px;padding:2px 9px}
-.filter-badge.is-active{color:var(--accent);background:var(--pale);border-color:#b8d5c2;font-weight:600}
-.xiaochan-filters-controls{display:flex;align-items:center;gap:14px 20px;flex-wrap:wrap;margin-top:10px}
-.xc-filter-toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
-.xc-filter-toggle input{width:16px;height:16px;margin:0;padding:0;cursor:pointer}
-.xc-category-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.xc-group-label{font-size:12px;color:var(--muted);white-space:nowrap}
-.filter-chip{border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font-size:12px;line-height:1.2;padding:6px 12px;white-space:nowrap}
-.filter-chip:hover:not(:disabled){border-color:#9fc0ab;color:var(--accent)}
-.filter-chip.is-active{border-color:#9fc0ab;background:var(--pale);color:var(--accent);font-weight:600}
-.xiaochan-filters-help{margin:8px 0 0}
-@media(max-width:540px){.xiaochan-filters-controls{flex-direction:column;align-items:flex-start;gap:10px}}
+button, input, select {
+  font: inherit;
+}
+
+button, a, input, select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+input, select {
+  accent-color: var(--accent);
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+/* ==================== 粘性毛玻璃商业顶栏 ==================== */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 60px;
+  width: 100%;
+  padding: 0 max(24px, calc((100% - 1040px) / 2));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  margin-right: auto;
+  border-radius: 8px;
+}
+
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  display: inline-grid;
+  place-items: center;
+  box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+}
+
+.brand-mark svg {
+  width: 17px;
+  height: 17px;
+}
+
+.local {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 11px;
+  white-space: nowrap;
+}
+
+.local::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-bright);
+}
+
+.theme-toggle {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-secondary);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.theme-toggle:hover {
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.theme-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.theme-toggle .icon-sun {
+  display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-moon {
+  display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-sun {
+  display: block;
+}
+
+/* ==================== 主体与精简工具抬头 ==================== */
+main {
+  max-width: 1088px;
+  padding: 24px 24px 36px;
+  margin: 0 auto;
+}
+
+.intro {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 18px;
+}
+
+.intro h1 {
+  font-size: 21px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.intro p {
+  color: var(--muted);
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mobile-break {
+  display: none;
+}
+
+/* ==================== 查询控制台主卡片 ==================== */
+.query-panel {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 20px 24px;
+}
+
+.location-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.location-line > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#location-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+#location-detail {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  padding: 5px 10px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.text-button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  text-decoration: none;
+}
+
+#edit-location,
+#edit-credentials,
+#demo {
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--ink-secondary);
+}
+
+#edit-location:hover:not(:disabled),
+#edit-credentials:hover:not(:disabled),
+#demo:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 最近使用地址胶囊 */
+.recent-locations {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.recent-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.recent-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.recent-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+.recent-chip.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.recent-pick {
+  background: transparent;
+  border: 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  padding: 4px 9px 4px 11px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-chip.is-active .recent-pick {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.recent-pick:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.recent-delete {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 8px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.recent-chip.is-active .recent-delete {
+  border-left-color: var(--accent-border);
+}
+
+.recent-delete:hover:not(:disabled) {
+  color: var(--error);
+  background: var(--error-bg);
+}
+
+/* 地址编辑表单与通用输入控件 */
+#location-form {
+  margin-top: 14px;
+  padding: 16px 18px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.location-picker label,
+.calculator label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin: 8px 0;
+}
+
+select,
+input {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  min-width: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+select:hover:not(:disabled),
+input:hover:not(:disabled) {
+  border-color: var(--accent-border);
+}
+
+select:focus,
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+select {
+  padding: 8px 28px 8px 11px;
+}
+
+.address-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 6px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.address-option:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.form-help {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.65;
+  margin: 8px 0 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.fields label {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fields input {
+  width: 100%;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+/* 渠道与令牌状态条（带小圆点状态灯） */
+.channels-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.channels-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.channel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.channel-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.channel-pill.is-ready {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success-border);
+}
+
+.channel-pill.is-ready::before {
+  background: var(--success-dot);
+  opacity: 1;
+}
+
+.channel-pill.is-cooldown {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: var(--warn-line);
+}
+
+.channel-pill.is-cooldown::before {
+  background: var(--warn-dot);
+  opacity: 1;
+}
+
+.credentials-form {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.credentials-form .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 小蚕满返上游筛选 */
+.xiaochan-filters {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.xiaochan-filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.xiaochan-filters-head > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.filter-badge {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 500;
+}
+
+.filter-badge.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  font-weight: 600;
+}
+
+.xiaochan-filters-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.xc-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.xc-filter-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.xc-category-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.xc-group-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.filter-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 5px 12px;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.filter-chip:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.filter-chip.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.xiaochan-filters-help {
+  margin: 8px 0 0;
+}
+
+/* 查询操作栏与 Sealos 炭黑主按钮 */
+.query-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.pages {
+  font-size: 12.5px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.run-area {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+#query-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.primary,
+.secondary {
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 9px 16px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.primary {
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  border: 1px solid transparent;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 20px;
+  box-shadow: var(--shadow-xs);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.primary svg {
+  height: 16px;
+  width: 16px;
+}
+
+.secondary {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-xs);
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ==================== 通知与状态条 ==================== */
+.notice,
+#message {
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 11px 15px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+
+.notice.warning {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+}
+
+.notice.error,
+#message.error {
+  background: var(--error-bg);
+  border-color: var(--error-line);
+  color: var(--error);
+}
+
+.notice .text-button {
+  margin-left: 10px;
+}
+
+.notice summary {
+  cursor: pointer;
+  display: list-item;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.notice #attempt-critical:not([hidden]) + #attempt-details {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--error-line);
+}
+
+.notice summary:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: 4px;
+}
+
+.notice-detail {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.disclosure-toggle {
+  white-space: nowrap;
+  font-size: 12px;
+  margin-left: 8px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.85;
+}
+
+.disclosure-toggle::after {
+  content: '展开详情';
+}
+
+details[open] > summary > .disclosure-toggle::after {
+  content: '收起详情';
+}
+
+/* ==================== 查询结果区 & Segmented Tabs ==================== */
+.results {
+  margin-top: 28px;
+}
+
+.section-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--ink);
+}
+
+#result-meta {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.query-summary {
+  margin: 12px 0 0;
+  color: var(--ink-secondary);
+  line-height: 1.65;
+  font-size: 13px;
+}
+
+.result-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 16px 0 0;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+/* Sealos 分段控制器 */
+nav#tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+nav#tabs button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+nav#tabs button:hover {
+  color: var(--ink);
+}
+
+nav#tabs button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+
+nav#tabs span {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+nav#tabs button[aria-pressed="true"] span {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.result-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.filter-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+label.search {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+label.search:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.search svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.search input {
+  width: 168px;
+  border: 0;
+  background: transparent;
+  padding: 6px 0;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.search input:focus {
+  box-shadow: none;
+}
+
+.search input::placeholder {
+  color: var(--muted);
+}
+
+.filter-status {
+  margin: 10px 0 0;
+}
+
+/* ==================== 空态卡片 ==================== */
+.empty {
+  text-align: center;
+  padding: 48px 20px;
+  margin-top: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+}
+
+.empty svg {
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+  opacity: 0.72;
+  margin-bottom: 6px;
+}
+
+.empty h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 8px 0 6px;
+  color: var(--ink);
+}
+
+.empty p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.75;
+  max-width: 500px;
+  margin: 6px auto 0;
+}
+
+/* ==================== 商业级商家卡片 ==================== */
+#result-list {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.store {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.store:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.store.is-free-card {
+  border-color: var(--free-border);
+}
+
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 2px 8px;
+}
+
+.badge.candidate {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+}
+
+.badge.free-meal {
+  background: var(--free-bg);
+  color: var(--free-fg);
+  border: 1px solid var(--free-border);
+  font-weight: 700;
+}
+
+.store-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+}
+
+.store h3 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.45;
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.store-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.open-meituan {
+  flex-shrink: 0;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 5px 10px;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.open-meituan:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--primary-fg);
+}
+
+.copy-store-name {
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 5px 10px;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.copy-store-name:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.copy-store-name.is-copied {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 600;
+}
+
+.store-kind {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  height: fit-content;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+/* 满返 / 比例返独立浅色子面板 */
+.activity-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+}
+
+.activity-group {
+  min-width: 0;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.activity-group h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.activity-group h4 span {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.activities,
+.activity-group .activities {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
+.activity-group li + li {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.activity-group p {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.activities strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.activity-group .activity-time {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.more-activities {
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+
+.more-activities summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 500;
+  padding: 3px 0;
+}
+
+.more-activities[open] summary {
+  margin-bottom: 8px;
+}
+
+/* 平台胶囊 */
+.source-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+
+.source-xiaochan {
+  background: var(--src-xc-bg);
+  color: var(--src-xc-fg);
+}
+
+.source-xiaoxiao {
+  background: var(--src-xx-bg);
+  color: var(--src-xx-fg);
+}
+
+.source-waimai {
+  background: var(--src-wm-bg);
+  color: var(--src-wm-fg);
+}
+
+/* ==================== 净支出高亮试算区 ==================== */
+.calculator {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+  min-width: 0;
+}
+
+.calc-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.calc-pay-field {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.calc-pay-field span {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.calc-pay-field input {
+  width: 86px !important;
+  padding: 5px 8px !important;
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 7px !important;
+}
+
+.calculator .net {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 240px;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.calculator .net.is-free {
+  background: var(--free-bg);
+  border-color: var(--free-border);
+  color: var(--free-fg);
+  font-weight: 700;
+}
+
+.calculator .net.is-pending {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.calculator input,
+.calculator select,
+.location-picker input {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font: inherit;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.calculator details {
+  margin-top: 10px;
+}
+
+.calculator summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.calculator summary:hover {
+  color: var(--accent);
+}
+
+.manual-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+/* ==================== 底部说明、诊断与回顶 ==================== */
+details {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+summary {
+  cursor: pointer;
+  line-height: 1.8;
+}
+
+details ul {
+  padding-left: 20px;
+  line-height: 1.8;
+  max-width: 85ch;
+}
+
+details li {
+  margin: 6px 0;
+}
+
+#query-id {
+  margin-top: 18px;
+}
+
+#export-diagnostic {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-secondary);
+}
+
+#export-diagnostic:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+footer {
+  margin-top: 32px;
+  padding: 18px 0 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.75;
+}
+
+footer p {
+  margin: 0 0 4px;
+}
+
+footer span {
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.back-to-top {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.back-to-top:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.back-to-top svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ==================== 响应式布局 ==================== */
+@media (max-width: 850px) {
+  .run-area {
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .credentials-form .fields {
+    grid-template-columns: 1fr;
+  }
+  .location-line > div {
+    gap: 6px 12px;
+  }
+  #location-detail {
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .activity-groups {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 560px) {
+  .manual-fields {
+    grid-template-columns: 1fr;
+  }
+  .calculator {
+    width: 100%;
+  }
+  .calculator select {
+    font-size: 15px;
+  }
+  .calc-pay-field {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .calc-pay-field input {
+    width: 110px !important;
+  }
+}
+
+@media (max-width: 540px) {
+  .top {
+    height: 54px;
+    padding: 0 16px;
+  }
+  .brand {
+    font-size: 15.5px;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+  main {
+    padding: 18px 14px 24px;
+  }
+  .intro {
+    margin-bottom: 14px;
+  }
+  .intro h1 {
+    font-size: 18px;
+  }
+  .intro p {
+    font-size: 12.5px;
+  }
+  .query-panel {
+    padding: 16px;
+  }
+  .query-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .pages {
+    justify-content: space-between;
+  }
+  .pages select {
+    max-width: 65%;
+  }
+  .run-area {
+    align-items: stretch;
+    gap: 8px;
+  }
+  .primary {
+    width: 100%;
+  }
+  #query-hint {
+    order: 2;
+    text-align: center;
+  }
+  .location-line {
+    align-items: flex-start;
+  }
+  .fields {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 10px;
+  }
+  .fields label:first-child {
+    grid-column: 1 / -1;
+  }
+  .form-actions {
+    gap: 10px;
+  }
+  .recent-locations {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .recent-pick {
+    max-width: 200px;
+  }
+  .xiaochan-filters-controls {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .results {
+    margin-top: 22px;
+  }
+  .result-tools {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 4px;
+  }
+  nav#tabs button {
+    flex: 1 1 auto;
+    justify-content: center;
+    font-size: 12.5px;
+    padding: 8px 10px;
+    gap: 5px;
+    min-width: 0;
+  }
+  nav#tabs button[data-tab="overlap"] {
+    flex-basis: 100%;
+  }
+  .result-filters {
+    justify-content: space-between;
+  }
+  label.search {
+    flex: 1;
+  }
+  .search input {
+    width: 100%;
+  }
+  .empty {
+    padding: 36px 14px;
+  }
+  .store {
+    padding: 15px;
+    gap: 8px;
+    grid-template-columns: 1fr;
+  }
+  .store-kind {
+    display: none;
+  }
+  .section-top {
+    align-items: flex-start;
+  }
+  .back-to-top {
+    right: 14px;
+    bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}

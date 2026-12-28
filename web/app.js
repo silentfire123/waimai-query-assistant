@@ -1,6 +1,34 @@
 import {calculate,bestCombination,overlapTimeRange} from '/calculator.mjs';
 'use strict';
 const $ = id => document.getElementById(id);
+function initTheme() {
+  if (typeof document === 'undefined') return;
+  const root = document?.documentElement;
+  const toggle = $('theme-toggle');
+  const apply = theme => {
+    const dark = theme === 'dark';
+    if (root?.dataset) root.dataset.theme = dark ? 'dark' : 'light';
+    else root?.setAttribute?.('data-theme', dark ? 'dark' : 'light');
+    if (toggle) {
+      toggle.setAttribute?.('aria-pressed', String(dark));
+      const label = dark ? '切换到浅色模式' : '切换到暗色模式';
+      toggle.setAttribute?.('aria-label', label);
+      toggle.setAttribute?.('title', label);
+    }
+  };
+  let saved = '';
+  try { saved = globalThis.localStorage?.getItem?.('waimai-theme') || ''; } catch {}
+  const initial = saved === 'dark' || saved === 'light'
+    ? saved
+    : (root?.dataset?.theme === 'dark' ? 'dark' : 'light');
+  apply(initial);
+  toggle?.addEventListener?.('click', () => {
+    const next = root?.dataset?.theme === 'dark' ? 'light' : 'dark';
+    apply(next);
+    try { globalThis.localStorage?.setItem?.('waimai-theme', next); } catch {}
+  });
+}
+initTheme();
 const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const money = v => Number.isFinite(v) ? Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '待核对';
 const time = v => v ? new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) + ' 北京时间' : '未知时间';
@@ -107,9 +135,19 @@ function freeMealBadge(match) {
     ? `<span class="badge free-meal">0 元免单 · 倒赚 ¥${money(Math.abs(best.net))}</span>`
     : '<span class="badge free-meal">0 元免单</span>';
 }
+function storePoiId(store, match) {
+  const raw = store?.meituanPoiId ?? match?.full?.meituanPoiId ?? match?.ratio?.meituanPoiId ?? '';
+  const text = String(raw).trim();
+  return /^[1-9]\d{0,20}$/.test(text) ? text : '';
+}
 function row(store, kind, match, index) {
   const showBasis = match && (!globalThis.mobileApp || !confirmedMatch(match));
-  return `<article class="store"><div>${match ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeMealBadge(match)}</div>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  const freeBadge = match ? freeMealBadge(match) : '';
+  const poiId = storePoiId(store, match);
+  const openBtn = globalThis.mobileApp
+    ? `<button type="button" class="open-meituan" data-open-name="${esc(store.name)}"${poiId ? ` data-open-poi="${esc(poiId)}"` : ''} aria-label="去美团打开 ${esc(store.name)}">去美团</button>`
+    : '';
+  return `<article class="store${freeBadge ? ' is-free-card' : ''}"><div>${match ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeBadge}</div>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${openBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
   const report = demo || state?.report;
@@ -387,7 +425,7 @@ function calculatorMarkup(match,index){
  if (globalThis.mobileApp) {
   return `<section class="calculator calculator-compact" id="calc-${index}" aria-label="返后净支出计算器"><div class="calc-summary-row"><output class="net" aria-live="polite"></output></div><details class="calc-drawer"><summary class="calc-toggle">试算 / 改金额</summary><div class="calc-drawer-body"><label>订单实付（元）<input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="请输入实际支付金额"></label><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><div class="calc-drawer-foot"><button type="button" class="text-button" data-reset>恢复自动最优组合</button><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与试算，不代表可报名，不判断能否叠加。</p></div></div></details></section>`;
  }
- return `<section class="calculator" id="calc-${index}" aria-label="返后净支出计算器"><label>订单实付（元）<input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="请输入实际支付金额"></label><output class="net" aria-live="polite"></output><details><summary>切换活动 / 填写缺失值</summary><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><button type="button" class="text-button" data-reset>恢复自动最优组合</button></details><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与金额试算，不代表可报名；不判断能否叠加，不保证到账。跨平台候选未确认是同一门店。</p></section>`;
+ return `<section class="calculator" id="calc-${index}" aria-label="返后净支出计算器"><div class="calc-bar"><label class="calc-pay-field"><span>订单实付（元）</span><input data-field="pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="输入实付金额"></label><output class="net" aria-live="polite"></output></div><details><summary>切换活动 / 填写缺失值</summary><label>一份满返<select data-field="full">${options(match.full.activities,best?.fullIndex,'full')}</select></label><label>一份比例返<select data-field="ratio">${options(match.ratio.activities,best?.ratioIndex,'ratio')}</select></label><div class="manual-fields"><label>返现金额（元，缺失时填写）<input data-field="rebate" type="number" min="0" step="0.01" inputmode="decimal"></label><label>实付门槛（元，未知可留空）<input data-field="threshold" type="number" min="0" step="0.01" inputmode="decimal"></label><label>返现比例（%，缺失时填写）<input data-field="percent" type="number" min="0" step="0.01" inputmode="decimal"></label><label>封顶（元，缺失时填写）<input data-field="cap" type="number" min="0" step="0.01" inputmode="decimal"></label></div><button type="button" class="text-button" data-reset>恢复自动最优组合</button></details><p class="form-help">每次只算一份满返 + 一份比例返；无名额也参与金额试算，不代表可报名；不判断能否叠加，不保证到账。跨平台候选未确认是同一门店。</p></section>`;
 }
 function bindCalculator(match,index){
  const panel=$('calc-'+index),field=k=>panel.querySelector(`[data-field="${k}"]`);
@@ -406,7 +444,9 @@ function bindCalculator(match,index){
   const commonTime=typeof overlapTimeRange==='function'?overlapTimeRange(fullAct,ratioAct):null;
   const freeHint=result.status==='ok'&&result.net<=0?(result.net<0?`（0 元免单 · 倒赚 ¥${money(Math.abs(result.net))}）`:'（0 元免单）'):'';
   const timeHint=commonTime?` · 公共时段 ${commonTime}`:'';
-  panel.querySelector('output').textContent=result.status==='ok'
+  const out=panel.querySelector('output');
+  out.className=result.status==='ok'?(result.net<=0?'net is-free':'net'):'net is-pending';
+  out.textContent=result.status==='ok'
    ? (globalThis.mobileApp
      ? `预计净支出 ¥${money(result.net)}${freeHint}（实付¥${money(result.pay)} − 满返¥${money(result.fullRebate)} − 比例返¥${money(result.ratioRebate)}）${timeHint}`
      : `返后预计净支出 ¥${money(result.net)}${freeHint} = 实付 ¥${money(result.pay)} − 满返 ¥${money(result.fullRebate)} − 比例返 ¥${money(result.ratioRebate)}${timeHint}`)
@@ -577,6 +617,19 @@ async function copyTextToClipboard(text) {
 
 $('result-list')?.addEventListener('click', async event => {
  const target = event?.target;
+ const openButton = typeof target?.closest === 'function' ? target.closest('.open-meituan') : (target?.dataset?.openName ? target : null);
+ if (openButton?.dataset?.openName) {
+  if (!globalThis.mobileApp?.openMeituan) return;
+  try {
+   await globalThis.mobileApp.openMeituan({
+    name: openButton.dataset.openName,
+    meituanPoiId: openButton.dataset.openPoi || '',
+   });
+  } catch (e) {
+   message(e?.message || '未能拉起美团客户端，请手动在美团中搜索店名。', true);
+  }
+  return;
+ }
  const button = typeof target?.closest === 'function' ? target.closest('.copy-store-name') : (target?.dataset?.copyName ? target : null);
  const name = button?.dataset?.copyName;
  if (!name) return;

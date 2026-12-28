@@ -1,10 +1,27 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>外卖查询助手</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>外卖查询助手</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
 <body>
-<header class="top"><a class="brand" href="/" aria-label="外卖查询助手首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 10h22l-2 17H7L5 10ZM11 11V8a5 5 0 0 1 10 0v3M12 18h8"/></svg><span>外卖查询助手</span></a><span class="local">本地自用版</span></header>
+<header class="top">
+  <a class="brand" href="/" aria-label="外卖查询助手首页">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16l-1.5 11H5.5L4 9Z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/></svg></span>
+    <span>外卖查询助手</span>
+  </a>
+  <span class="local">本地自用版</span>
+  <button type="button" id="theme-toggle" class="theme-toggle" aria-label="切换到暗色模式" aria-pressed="false" title="切换到暗色模式">
+    <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+    <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+  </button>
+</header>
 <main>
-<section class="intro"><h1>三平台返现名单，<br class="mobile-break">一次找到交集。</h1><p>聚合小蚕、晓晓优选与歪麦霸王餐的美团满返及比例返，自由跨平台叠加并试算净支出。</p></section>
+<section class="intro"><h1>美团多平台返现重合查询</h1><p>聚合小蚕、晓晓优选与歪麦霸王餐的美团满返及比例返，自由跨平台叠加并试算净支出。</p></section>
 <section class="query-panel" aria-label="查询设置"><div class="location-line"><div><span class="field-label">查询位置</span><strong id="location-name">尚未设置</strong><span id="location-detail"></span></div><button id="edit-location" class="text-button">设置位置</button></div>
 <div id="recent-locations" class="recent-locations" hidden aria-label="最近使用的地址"><span class="recent-label">最近使用</span><div id="recent-location-list" class="recent-chips"></div></div>
 <form id="location-form" hidden><div class="location-picker"><label>搜索地址<input id="address-keyword" maxlength="80" autocomplete="off" placeholder="城市 + 小区 / 公司"></label><div class="form-actions"><button type="button" id="search-address" class="secondary">搜索选点</button><button type="button" id="locate-once" class="text-button">获取当前位置（仅一次）</button></div><p id="location-operation" class="form-help" role="status" hidden></p><p id="location-status" role="status"></p><div id="address-results"></div></div><p id="location-help" class="form-help">使用 GCJ-02（火星坐标）经纬度，与现有小蚕查询保持一致。首次可导入旧 PoC 位置。</p><div class="fields"><label>位置名称<input name="label" required maxlength="60" placeholder="例如：公司附近" autocomplete="off"></label><label>城市名称（可选）<input name="city" maxlength="40" placeholder="例如：北京市"></label><label>纬度<input name="lat" type="number" step="any" min="-90" max="90" required placeholder="例如：34.2"></label><label>经度<input name="lng" type="number" step="any" min="-180" max="180" required placeholder="例如：108.9"></label><label>行政区划代码<input name="adcode" required pattern="[1-9][0-9]{5}" inputmode="numeric" maxlength="6" placeholder="6 位数字"></label></div><input name="coordinateSystem" type="hidden" value="GCJ-02"><div class="form-actions"><button type="submit" class="secondary">保存位置</button><button type="button" id="import-location" class="text-button">导入旧 PoC 已选位置</button><button type="button" id="cancel-location" class="text-button">收起</button></div></form>

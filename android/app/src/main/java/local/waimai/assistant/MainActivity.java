@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::handleBack);
   if(WebView.getCurrentWebViewPackage()==null){showFatal("未检测到 Android System WebView，请先在系统中安装或启用它。");return;}
   try{int major=Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]);if(major<105){showFatal("请先更新 Android System WebView 或 Chrome 至 105 或更新版本，再打开应用。");return;}}catch(Exception ignored){}
-  web=new WebView(this);web.setBackgroundColor(Color.rgb(247,248,244));setContentView(web);
+  web=new WebView(this);web.setBackgroundColor(Color.rgb(246,248,251));setContentView(web);
   web.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);}else{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());}return insets;});
   WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setTextZoom(Math.round(100*getResources().getConfiguration().fontScale));s.setDomStorageEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setGeolocationEnabled(false);s.setSaveFormData(false);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
   CookieManager.getInstance().setAcceptCookie(false);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);web.addJavascriptInterface(new Bridge(),"AndroidNative");
@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
      if(operation.equals("locate")){locate(id);return;}
      if(operation.equals("export")){export(id,input.getJSONObject("data"));return;}
      if(operation.equals("copy")){copyText(id,input.optString("text",""));return;}
+     if(operation.equals("openMeituan")){openMeituan(id,input.optString("name",""),input.optString("meituanPoiId",""));return;}
      if(!operation.equals("http")){reply(id,null,"未支持的手机操作");return;}
      worker.execute(()->{try{
       JSONObject secrets=store.secrets();
@@ -204,6 +205,37 @@ public class MainActivity extends Activity {
  private void stopLocationUpdates(){if(locationListener!=null){try{((LocationManager)getSystemService(LOCATION_SERVICE)).removeUpdates(locationListener);}catch(Exception ignored){}locationListener=null;}}
  private void finishLocation(JSONObject value,String error){String id=locationRequest;locationRequest=null;resolvingLocation=false;stopLocationUpdates();if(id!=null)reply(id,value,error);}
  private void copyText(String id,String text){if(text==null||text.trim().isEmpty()||text.length()>200){reply(id,null,"店名内容无效，无法复制");return;}try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm==null){reply(id,null,"系统剪贴板不可用");return;}cm.setPrimaryClip(ClipData.newPlainText("store-name",text));reply(id,true,null);}catch(Exception e){reply(id,null,"复制失败，请手动复制");}}
+ private boolean writeClipboardQuiet(String text){try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm==null)return false;cm.setPrimaryClip(ClipData.newPlainText("store-name",text));return true;}catch(Exception e){return false;}}
+ private boolean isPackageInstalled(String pkg){try{getPackageManager().getPackageInfo(pkg,0);return true;}catch(Exception e){return false;}}
+ private boolean tryStartUri(String uriText,String pkg){try{Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(uriText));if(pkg!=null&&!pkg.isEmpty())intent.setPackage(pkg);intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);if(getPackageManager().resolveActivity(intent,0)==null)return false;startActivity(intent);return true;}catch(Exception e){return false;}}
+ private boolean tryStartLauncher(String pkg){try{Intent intent=getPackageManager().getLaunchIntentForPackage(pkg);if(intent==null)return false;intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);return true;}catch(Exception e){return false;}}
+ private void openMeituan(String id,String name,String poiId){
+  String cleanName=name==null?"":name.trim();
+  if(cleanName.isEmpty()||cleanName.length()>200){reply(id,null,"店名内容无效，无法跳转");return;}
+  String cleanPoi=poiId==null?"":poiId.trim();
+  if(!cleanPoi.matches("[1-9][0-9]{0,20}"))cleanPoi="";
+  boolean copied=writeClipboardQuiet(cleanName);
+  String encoded=Uri.encode(cleanName);
+  final String pkgWaimai="com.sankuai.meituan.takeoutnew",pkgMeituan="com.sankuai.meituan";
+  String launchedApp=null,launchedMode=null;
+  if(isPackageInstalled(pkgWaimai)){
+   if(!cleanPoi.isEmpty()&&(tryStartUri("meituanwaimai://waimai.meituan.com/detail?buztype=0&wmpoiid="+cleanPoi+"&restaurant_id="+cleanPoi+"&poi_id="+cleanPoi,pkgWaimai)||tryStartUri("meituanwaimai://waimai.meituan.com/menu?restaurant_id="+cleanPoi+"&poi_id="+cleanPoi,pkgWaimai))){launchedApp="美团外卖";launchedMode="detail";}
+   else if(tryStartUri("meituanwaimai://waimai.meituan.com/search?query="+encoded,pkgWaimai)){launchedApp="美团外卖";launchedMode="search";}
+   else if(tryStartLauncher(pkgWaimai)){launchedApp="美团外卖";launchedMode="launch";}
+  }
+  if(launchedApp==null&&isPackageInstalled(pkgMeituan)){
+   if(!cleanPoi.isEmpty()&&tryStartUri("imeituan://www.meituan.com/food/poi/detail?id="+cleanPoi,pkgMeituan)){launchedApp="美团";launchedMode="detail";}
+   else if(tryStartUri("imeituan://www.meituan.com/search?q="+encoded,pkgMeituan)){launchedApp="美团";launchedMode="search";}
+   else if(tryStartLauncher(pkgMeituan)){launchedApp="美团";launchedMode="launch";}
+  }
+  if(launchedApp==null){
+   if(tryStartUri("meituanwaimai://waimai.meituan.com/search?query="+encoded,null)){launchedApp="美团外卖";launchedMode="search";}
+   else if(tryStartUri("imeituan://www.meituan.com/search?q="+encoded,null)){launchedApp="美团";launchedMode="search";}
+  }
+  if(launchedApp==null){reply(id,null,copied?"未检测到美团外卖或美团 App，已复制店名":"未检测到美团外卖或美团 App");return;}
+  Toast.makeText(this,"正在打开"+launchedApp+(copied?"（已复制店名）":""),Toast.LENGTH_SHORT).show();
+  try{reply(id,new JSONObject().put("app",launchedApp).put("mode",launchedMode).put("copied",copied),null);}catch(Exception e){reply(id,true,null);}
+ }
  private void export(String id,JSONObject data){if(exportRequest!=null){reply(id,null,"文件保存已在进行中");return;}exportRequest=id;exportText=data.toString();Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"waimai-diagnostic.json");try{startActivityForResult(intent,12);}catch(Exception e){exportRequest=null;exportText=null;reply(id,null,"系统没有可用的文件保存程序");}}
  @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==12&&exportRequest!=null){String id=exportRequest,text=exportText;exportRequest=null;exportText=null;if(result!=RESULT_OK||intent==null||intent.getData()==null){reply(id,null,"已取消保存");return;}Uri uri=intent.getData();worker.execute(()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(text.getBytes(StandardCharsets.UTF_8));reply(id,true,null);}catch(Exception e){reply(id,null,"文件保存失败，请重新选择位置");}});}}
  @Override public void onBackPressed(){handleBack();}

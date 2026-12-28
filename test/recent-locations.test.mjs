@@ -401,3 +401,110 @@ test('安卓原生桥接：MainActivity 与 mobile-entry 已接入系统剪贴�
   assert.match(java, /setPrimaryClip/);
   assert.match(entry, /copyText=text=>nativeCall\('copy',\{text\}\)/);
 });
+
+test('前端交互：仅手机端在三个 Tab 渲染去美团按钮，合并提取美团 ID 并调用原生跳转', async () => {
+  const source = await fs.readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const rowCode = source.slice(source.indexOf('const sourceName='), source.indexOf('function renderList()'));
+  const desktopStore = { name: '桌面店', meituanPoiId: '123456', activities: [{ source: 'xiaochan', minPay: 20, rebate: 10, inventory: 5, condition: '无需评价' }] };
+  const desktopHtml = vm.runInNewContext(rowCode + ';row(store,"full",null,0)', { store: desktopStore, esc: v => String(v ?? ''), money: v => String(v), calculatorMarkup: () => '' });
+  assert.doesNotMatch(desktopHtml, /open-meituan/);
+
+  const opened = [];
+  let failOpen = false;
+  const report = {
+    source: 'live', status: 'ok', generatedAt: '2026-11-08T10:00:00.000Z',
+    context: { queryId: 'q-open', locationLabel: '测试点', pages: 20 },
+    notes: [],
+    matches: [{
+      confirmed: true, basis: '跨平台同名',
+      full: { name: '霸王茶姬（软件园店）', meituanPoiId: null, activities: [{ source: 'waimai', minPay: 20, rebate: 18, inventory: 4, condition: '无需评价' }] },
+      ratio: { name: '霸王茶姬（软件园店）', meituanPoiId: '987654321', activities: [{ source: 'xiaochan', ratioPercent: 20, maxCashback: 10, inventory: 8, condition: '无需评价' }] },
+    }],
+    candidates: [],
+    fullStores: [{ name: '米村拌饭（高新店）', meituanPoiId: '11223344', activities: [{ source: 'xiaochan', minPay: 30, rebate: 15, inventory: 3, condition: '无需评价' }] }],
+    ratioStores: [{ name: '瑞幸咖啡（西区店）', meituanPoiId: null, activities: [{ source: 'xiaoxiao', ratioPercent: 12, maxCashback: 6, inventory: 6, condition: '无需评价' }] }],
+    counts: { confirmed: 1, candidatePairs: 0, fullStores: 1, ratioStores: 1 },
+  };
+  const elements = new Map();
+  class Element {
+    constructor(id = '') {
+      this.id = id; this.hidden = false; this.disabled = false; this.checked = false;
+      this.value = ''; this.textContent = ''; this.innerHTML = ''; this.className = '';
+      this.children = []; this.events = {}; this.attributes = {}; this.dataset = {};
+      this.firstChild = { textContent: '' }; this.open = false;
+    }
+    addEventListener(type, fn) { (this.events[type] ??= []).push(fn); }
+    setAttribute(k, v) { this.attributes[k] = v; }
+    querySelector(selector) { return element(this.id + ':' + selector); }
+    replaceChildren(...values) { this.children = values; }
+    append(...values) { this.children.push(...values); }
+    focus() {}
+    async fire(type, event = {}) {
+      for (const fn of this.events[type] ?? []) await fn({ target: this, currentTarget: this, preventDefault() {}, ...event });
+      if (this['on' + type]) await this['on' + type]({ target: this, currentTarget: this, preventDefault() {}, ...event });
+    }
+  }
+  function element(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
+  const tabButtons = ['overlap', 'full', 'ratio'].map(t => { const b = new Element('tab-' + t); b.dataset.tab = t; return b; });
+  element('pages').value = '20';
+  const form = element('location-form');
+  form.hidden = true;
+  form.elements = Object.fromEntries(['label', 'lat', 'lng', 'adcode', 'city', 'coordinateSystem'].map(k => [k, new Element(k)]));
+  const document = {
+    getElementById: element,
+    querySelector: s => element(s),
+    querySelectorAll: s => s === '[data-tab]' ? tabButtons : [],
+    createElement: () => new Element(),
+  };
+  let saved = { version: 1, location: makeLoc(1), snapshot: { report, attempt: null } };
+  const mobileApp = createMobileApp({
+    storage: { read: () => structuredClone(saved), write: v => { saved = structuredClone(v); } },
+    uuid: () => 'open-test', codeVersion: 'test', cooldownMs: 0,
+    search: async () => [], collect: async () => ({ source: 'live', full: [], ratio: [], errors: [], coverage: [] }),
+  });
+  mobileApp.openMeituan = async payload => { if (failOpen) throw Error('未检测到美团外卖或美团 App，已复制店名'); opened.push(payload); return { app: '美团外卖', mode: 'detail', copied: true }; };
+
+  const context = vm.createContext({
+    document, mobileApp, calculate, bestCombination, Date, structuredClone,
+    setInterval: () => {}, setTimeout: () => 1, clearTimeout: () => {},
+    FormData: class { constructor(v) { this.v = v; } [Symbol.iterator]() { return Object.entries(this.v.elements).map(([k, v]) => [k, v.value])[Symbol.iterator](); } },
+  });
+  vm.runInContext(source.split('\n').filter(line => !line.startsWith('import ')).join('\n'), context);
+  for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+
+  // overlap 合并提取另一侧 ratio 的 meituanPoiId
+  assert.match(element('result-list').innerHTML, /class="open-meituan" data-open-name="霸王茶姬（软件园店）" data-open-poi="987654321"/);
+  await tabButtons[1].fire('click');
+  assert.match(element('result-list').innerHTML, /class="open-meituan" data-open-name="米村拌饭（高新店）" data-open-poi="11223344"/);
+  await tabButtons[2].fire('click');
+  assert.match(element('result-list').innerHTML, /class="open-meituan" data-open-name="瑞幸咖啡（西区店）" aria-label=/);
+
+  const btn = new Element('open-btn');
+  btn.dataset.openName = '霸王茶姬（软件园店）';
+  btn.dataset.openPoi = '987654321';
+  btn.closest = sel => sel === '.open-meituan' ? btn : null;
+  await element('result-list').fire('click', { target: btn });
+  assert.deepEqual(structuredClone(opened), [{ name: '霸王茶姬（软件园店）', meituanPoiId: '987654321' }]);
+
+  failOpen = true;
+  await element('result-list').fire('click', { target: btn });
+  assert.match(element('message').textContent, /未检测到美团外卖或美团 App/);
+  assert.equal(element('message').className, 'error');
+});
+
+test('安卓原生桥接：MainActivity、AndroidManifest 与 mobile-entry 已接入去美团跳转及降级', async () => {
+  const java = await fs.readFile(new URL('../android/app/src/main/java/local/waimai/assistant/MainActivity.java', import.meta.url), 'utf8');
+  const manifest = await fs.readFile(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  const entry = await fs.readFile(new URL('../android/mobile/mobile-entry.mjs', import.meta.url), 'utf8');
+  assert.match(manifest, /<queries>/);
+  assert.match(manifest, /com\.sankuai\.meituan\.takeoutnew/);
+  assert.match(manifest, /com\.sankuai\.meituan/);
+  assert.match(manifest, /android:scheme="meituanwaimai"/);
+  assert.match(manifest, /android:scheme="imeituan"/);
+  assert.match(java, /operation\.equals\("openMeituan"\)/);
+  assert.match(java, /meituanwaimai:\/\/waimai\.meituan\.com\/detail/);
+  assert.match(java, /meituanwaimai:\/\/waimai\.meituan\.com\/search\?query=/);
+  assert.match(java, /imeituan:\/\/www\.meituan\.com\/search\?q=/);
+  assert.match(java, /writeClipboardQuiet/);
+  assert.match(entry, /openMeituan=\(\{name,meituanPoiId\}=\{\}\)=>nativeCall\('openMeituan'/);
+});
