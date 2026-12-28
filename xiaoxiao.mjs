@@ -79,6 +79,7 @@ export function parseXiaoxiaoStores(list) {
     const storeId = cleanId(store.id);
     const distKm = num(store.distance);
     const distanceMeters = distKm != null && distKm >= 0 ? Math.round(distKm * 1000) : null;
+    const address = typeof store.address === 'string' && store.address.trim() ? store.address.trim().slice(0, 160) : null;
 
     for (const task of tasks) {
       if (!task || typeof task !== 'object') continue;
@@ -96,6 +97,7 @@ export function parseXiaoxiaoStores(list) {
         meituanPoiId: null,
         promotionId: cleanId(task.task_id) ?? storeId,
         distanceMeters,
+        address,
         inventory: inventoryOf(task.remaining_quota),
         inventoryState: inventoryStateOf(task.remaining_quota),
         activityTime: parseActivityTime(task.start_time, task.end_time),

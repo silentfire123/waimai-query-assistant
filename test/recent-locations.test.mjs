@@ -374,7 +374,7 @@ test('前端交互：三个 Tab 门店卡片均带复制按钮，原样复制店
 
   // 点击复制按钮：调用原生 copyText 并切换为「已复制」，超时后恢复
   const btn = new Element('copy-btn');
-  btn.textContent = '复制';
+  btn.textContent = '复制店名';
   btn.className = 'copy-store-name';
   btn.dataset.copyName = ratioName;
   btn.closest = sel => sel === '.copy-store-name' ? btn : null;
@@ -383,7 +383,7 @@ test('前端交互：三个 Tab 门店卡片均带复制按钮，原样复制店
   assert.equal(btn.textContent, '已复制');
   assert.equal(btn.className, 'copy-store-name is-copied');
   scheduledRestore();
-  assert.equal(btn.textContent, '复制');
+  assert.equal(btn.textContent, '复制店名');
   assert.equal(btn.className, 'copy-store-name');
 
   // 复制失败时给出明确提示

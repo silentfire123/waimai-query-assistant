@@ -23,15 +23,21 @@ import android.provider.Settings;
 
 public class MainActivity extends Activity {
  private static final String ORIGIN="https://appassets.androidplatform.net";
- private WebView web;private PhoneStore store;private final Handler main=new Handler(Looper.getMainLooper());
+ private FrameLayout rootContainer;private WebView web;private PhoneStore store;private final Handler main=new Handler(Looper.getMainLooper());
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
   private boolean resolvingLocation;private String locationRequest,exportRequest,exportText;private LocationListener locationListener;private final Map<String,Boolean> inFlight=new ConcurrentHashMap<>();private boolean updateCheckStarted,pendingInstall;private AlertDialog updateDialog;
  @Override public void onCreate(Bundle state){super.onCreate(state);store=new PhoneStore(this);
   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::handleBack);
   if(WebView.getCurrentWebViewPackage()==null){showFatal("未检测到 Android System WebView，请先在系统中安装或启用它。");return;}
   try{int major=Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]);if(major<105){showFatal("请先更新 Android System WebView 或 Chrome 至 105 或更新版本，再打开应用。");return;}}catch(Exception ignored){}
-  web=new WebView(this);web.setBackgroundColor(Color.rgb(246,248,251));setContentView(web);
-  web.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);}else{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());}return insets;});
+  rootContainer=new FrameLayout(this);
+  rootContainer.setBackgroundColor(Color.rgb(255,255,255));
+  web=new WebView(this);web.setBackgroundColor(Color.rgb(246,248,251));
+  rootContainer.addView(web,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+  setContentView(rootContainer);
+  rootContainer.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;}else{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets.consumeSystemWindowInsets();}});
+  rootContainer.requestApplyInsets();
+  applySystemBarTheme(false);
   WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setTextZoom(Math.round(100*getResources().getConfiguration().fontScale));s.setDomStorageEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setGeolocationEnabled(false);s.setSaveFormData(false);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
   CookieManager.getInstance().setAcceptCookie(false);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);web.addJavascriptInterface(new Bridge(),"AndroidNative");
   web.setWebViewClient(new WebViewClient(){
@@ -68,6 +74,26 @@ public class MainActivity extends Activity {
   InputStream data=getAssets().open("www/"+file);Map<String,String> headers=new HashMap<>();headers.put("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");headers.put("X-Content-Type-Options","nosniff");headers.put("Cache-Control","no-store");return new WebResourceResponse(mime,"utf-8",200,"OK",headers,data);
  }catch(Exception e){return denied();}}
  private WebResourceResponse denied(){return new WebResourceResponse("text/plain","utf-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
+ private void applySystemBarTheme(boolean dark){
+  if(rootContainer!=null)rootContainer.setBackgroundColor(dark?Color.rgb(13,18,29):Color.rgb(255,255,255));
+  if(web!=null)web.setBackgroundColor(dark?Color.rgb(10,14,22):Color.rgb(246,248,251));
+  try{
+   Window w=getWindow();
+   if(w==null)return;
+   if(Build.VERSION.SDK_INT>=30){
+    WindowInsetsController c=w.getInsetsController();
+    if(c!=null){
+     int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+     c.setSystemBarsAppearance(dark?0:mask,mask);
+    }
+   }else{
+    View decor=w.getDecorView();
+    int flags=decor.getSystemUiVisibility();
+    int lightFlags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    decor.setSystemUiVisibility(dark?(flags&~lightFlags):(flags|lightFlags));
+   }
+  }catch(Exception ignored){}
+ }
  private void showFatal(String message){TextView text=new TextView(this);text.setText(message);text.setTextSize(18);text.setPadding(32,64,32,32);setContentView(text);}
  private void reply(String id,Object value,String error){inFlight.remove(id);main.post(()->{if(web==null||isFinishing())return;try{JSONObject result=new JSONObject().put("ok",error==null);if(error==null)result.put("value",value==null?JSONObject.NULL:value);else result.put("error",error);String js="window.__nativeResult&&window.__nativeResult("+JSONObject.quote(id)+","+result.toString()+");";web.evaluateJavascript(js.replace("\u2028","\\u2028").replace("\u2029","\\u2029"),null);}catch(Exception ignored){}});}
  public final class Bridge {
@@ -84,6 +110,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String readState(){try{return store.readState();}catch(Exception e){return "{\"version\":-1}";}}
   @JavascriptInterface public String writeState(String text){try{store.writeState(text);return "";}catch(Exception e){return "无法保存手机数据，请检查剩余空间";}}
   @JavascriptInterface public boolean isVpnActive(){try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);if(cm==null)return false;Network active=cm.getActiveNetwork();NetworkCapabilities caps=active==null?null:cm.getNetworkCapabilities(active);return caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);}catch(Exception e){return false;}}
+  @JavascriptInterface public void setTheme(String theme){boolean dark="dark".equals(theme);main.post(()->applySystemBarTheme(dark));}
   @JavascriptInterface public void call(String id,String operation,String json){
    if(id==null||!id.matches("[0-9]{1,12}")||inFlight.containsKey(id)){return;}
    if(json==null||json.length()>262144){reply(id,null,"手机操作数据过大，请稍后重试");return;}
@@ -96,6 +123,7 @@ public class MainActivity extends Activity {
      if(operation.equals("export")){export(id,input.getJSONObject("data"));return;}
      if(operation.equals("copy")){copyText(id,input.optString("text",""));return;}
      if(operation.equals("openMeituan")){openMeituan(id,input.optString("name",""),input.optString("meituanPoiId",""));return;}
+     if(operation.equals("openXiaochan")){openXiaochan(id,input.optString("name",""));return;}
      if(!operation.equals("http")){reply(id,null,"未支持的手机操作");return;}
      worker.execute(()->{try{
       JSONObject secrets=store.secrets();
@@ -235,6 +263,16 @@ public class MainActivity extends Activity {
   if(launchedApp==null){reply(id,null,copied?"未检测到美团外卖或美团 App，已复制店名":"未检测到美团外卖或美团 App");return;}
   Toast.makeText(this,"正在打开"+launchedApp+(copied?"（已复制店名）":""),Toast.LENGTH_SHORT).show();
   try{reply(id,new JSONObject().put("app",launchedApp).put("mode",launchedMode).put("copied",copied),null);}catch(Exception e){reply(id,true,null);}
+ }
+ private void openXiaochan(String id,String name){
+  String cleanName=name==null?"":name.trim();
+  if(cleanName.isEmpty()||cleanName.length()>200){reply(id,null,"店名内容无效，无法跳转");return;}
+  boolean copied=writeClipboardQuiet(cleanName);
+  final String pkgXiaochan="com.realtech.xiaocan";
+  boolean launched=isPackageInstalled(pkgXiaochan)&&tryStartLauncher(pkgXiaochan);
+  if(!launched){reply(id,null,copied?"未检测到小蚕 App，已复制完整店名":"未检测到小蚕 App");return;}
+  Toast.makeText(this,"正在打开小蚕"+(copied?"（已复制完整店名）":""),Toast.LENGTH_SHORT).show();
+  try{reply(id,new JSONObject().put("app","小蚕").put("mode","launch").put("copied",copied),null);}catch(Exception e){reply(id,true,null);}
  }
  private void export(String id,JSONObject data){if(exportRequest!=null){reply(id,null,"文件保存已在进行中");return;}exportRequest=id;exportText=data.toString();Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"waimai-diagnostic.json");try{startActivityForResult(intent,12);}catch(Exception e){exportRequest=null;exportText=null;reply(id,null,"系统没有可用的文件保存程序");}}
  @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==12&&exportRequest!=null){String id=exportRequest,text=exportText;exportRequest=null;exportText=null;if(result!=RESULT_OK||intent==null||intent.getData()==null){reply(id,null,"已取消保存");return;}Uri uri=intent.getData();worker.execute(()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(text.getBytes(StandardCharsets.UTF_8));reply(id,true,null);}catch(Exception e){reply(id,null,"文件保存失败，请重新选择位置");}});}}

@@ -49,13 +49,17 @@ const inventoryState = value => inventory(value) === 0 ? 'sold_out' : inventory(
 const escape = value => String(value ?? '—').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const upstreamMessage = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[A-Za-z0-9+/_=-]{24,}/g, '<REDACTED>').replace(/\s+/g, ' ').trim().slice(0, 160);
 
+const cleanAddress = value => typeof value === 'string' && value.trim() ? value.trim().slice(0, 160) : null;
+
 const parseDistanceMeters = value => {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.round(value);
   if (typeof value !== 'string') return null;
-  const s = value.trim().toLowerCase();
+  const s = value.trim().toLowerCase().replace(/\s+/g, '');
   if (!s) return null;
-  if (s.endsWith('km')) { const v = Number(s.slice(0, -2).trim()); return Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) : null; }
-  if (s.endsWith('m')) { const v = Number(s.slice(0, -1).trim()); return Number.isFinite(v) && v >= 0 ? Math.round(v) : null; }
+  const kmMatch = /^(?:约)?(\d+(?:\.\d+)?)(?:km|公里|千米)$/.exec(s);
+  if (kmMatch) { const v = Number(kmMatch[1]); return Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) : null; }
+  const mMatch = /^(?:约)?(\d+(?:\.\d+)?)(?:m|米)$/.exec(s);
+  if (mMatch) { const v = Number(mMatch[1]); return Number.isFinite(v) && v >= 0 ? Math.round(v) : null; }
   const v = Number(s);
   return Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
 };
@@ -81,6 +85,7 @@ function fullRows(items) {
       meituanPoiId: id(p.meituan_poi_id ?? p.store.meituan_poi_id ?? p.store.wm_poi_id),
       promotionId: id(p.promotion_id),
       distanceMeters: parseDistanceMeters(p.store.distance ?? p.distance ?? p.delivery_distance),
+      address: cleanAddress(p.store.address ?? p.address),
       rebateType: amount(p.meituan_order_money) > 0 ? 'threshold' : 'fixed',
       minPay: amount(p.meituan_order_money) > 0 ? Number(p.meituan_order_money) / 100 : null,
       productName: typeof p.store_product?.name === 'string' ? p.store_product.name.trim() : null,
@@ -97,6 +102,7 @@ function ratioRows(items) {
     .map(a => ({
       name: p.name, source: 'xiaochan', meituanPoiId: id(p.wm_poi_id), eventId: id(a.poi_event_id),
       distanceMeters: parseDistanceMeters(p.delivery_distance ?? p.distance),
+      address: cleanAddress(p.address ?? p.poi_address),
       ratioRaw: Number(a.ratio),
       ratioPercent: Number(a.ratio) / 100, // 参考客户端：原值 600 -> 显示 6%，不是 600%。
       userRatioPercent: number(a.user_ratio) == null ? null : Number(a.user_ratio) / 100,
@@ -131,10 +137,14 @@ function groupStores(rows, keyOf = storeKeys(rows)) {
   const stores = new Map();
   for (const row of rows) {
     const key = keyOf(row);
-    if (!stores.has(key)) stores.set(key, { name: row.name, meituanPoiId: id(row.meituanPoiId), distanceMeters: row.distanceMeters ?? null, activities: [] });
+    if (!stores.has(key)) stores.set(key, { name: row.name, meituanPoiId: id(row.meituanPoiId), distanceMeters: row.distanceMeters ?? null, address: cleanAddress(row.address), activities: [] });
     const store = stores.get(key);
     store.meituanPoiId ??= id(row.meituanPoiId);
     if (store.distanceMeters == null && Number.isFinite(row.distanceMeters)) store.distanceMeters = row.distanceMeters;
+    if (!store.address) {
+      const addr = cleanAddress(row.address);
+      if (addr) store.address = addr;
+    }
     if (!store.activities.some(a => JSON.stringify(a) === JSON.stringify(row))) store.activities.push(row);
   }
   return [...stores.values()];

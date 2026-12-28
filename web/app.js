@@ -9,6 +9,7 @@ function initTheme() {
     const dark = theme === 'dark';
     if (root?.dataset) root.dataset.theme = dark ? 'dark' : 'light';
     else root?.setAttribute?.('data-theme', dark ? 'dark' : 'light');
+    try { globalThis.AndroidNative?.setTheme?.(dark ? 'dark' : 'light'); } catch {}
     if (toggle) {
       toggle.setAttribute?.('aria-pressed', String(dark));
       const label = dark ? '切换到浅色模式' : '切换到暗色模式';
@@ -135,6 +136,67 @@ function freeMealBadge(match) {
     ? `<span class="badge free-meal">0 元免单 · 倒赚 ¥${money(Math.abs(best.net))}</span>`
     : '<span class="badge free-meal">0 元免单</span>';
 }
+const FAR_DISTANCE_METERS = 3000;
+const DISTANCE_MISMATCH_METERS = 1000;
+function validDistance(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+}
+function sideDistance(side) {
+  const direct = validDistance(side?.distanceMeters);
+  if (direct != null) return direct;
+  if (!Array.isArray(side?.activities)) return null;
+  for (const act of side.activities) {
+    const d = validDistance(act?.distanceMeters);
+    if (d != null) return d;
+  }
+  return null;
+}
+function sideAddress(side) {
+  if (typeof side?.address === 'string' && side.address.trim()) return side.address.trim();
+  if (!Array.isArray(side?.activities)) return '';
+  for (const act of side.activities) {
+    if (typeof act?.address === 'string' && act.address.trim()) return act.address.trim();
+  }
+  return '';
+}
+function resolveDistanceInfo(store, match) {
+  const fullMeters = match ? sideDistance(match.full) : sideDistance(store);
+  const ratioMeters = match ? sideDistance(match.ratio) : null;
+  const meters = fullMeters != null && ratioMeters != null
+    ? Math.min(fullMeters, ratioMeters)
+    : (fullMeters ?? ratioMeters ?? null);
+  const diffTooLarge = fullMeters != null && ratioMeters != null && Math.abs(fullMeters - ratioMeters) > DISTANCE_MISMATCH_METERS;
+  const address = match ? (sideAddress(match.full) || sideAddress(match.ratio) || sideAddress(store)) : sideAddress(store);
+  return { meters, fullMeters, ratioMeters, diffTooLarge, address };
+}
+function formatDistance(meters) {
+  if (meters == null) return '';
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1).replace(/\.0$/, '')}km`;
+  return `${meters}m`;
+}
+function extractBranchHint(name) {
+  const match = /[（(]([^（）()]{1,24})[）)]\s*$/.exec(String(name ?? '').trim());
+  return match ? match[1].trim() : '';
+}
+function distanceWarningMarkup(store, info) {
+  const blocks = [];
+  if (info.diffTooLarge) {
+    blocks.push(`<p class="distance-warning is-mismatch">满返距 ${formatDistance(info.fullMeters)} · 比例返距 ${formatDistance(info.ratioMeters)}，两侧距离差较大，请核对是否为同一门店。</p>`);
+  }
+  if (info.meters != null && info.meters > FAR_DISTANCE_METERS) {
+    const distText = formatDistance(info.meters);
+    if (info.address) {
+      blocks.push(`<div class="distance-warning"><span>当前店铺距离约 <strong>${distText}</strong>，距离过远，小蚕 App/小程序可能无法显示。建议将定位改为「<strong>${esc(info.address)}</strong>」附近后再搜。</span><button type="button" class="copy-store-address" data-copy-address="${esc(info.address)}" aria-label="复制建议地址 ${esc(info.address)}">复制建议地址</button></div>`);
+    } else {
+      const branch = extractBranchHint(store.name);
+      const hint = branch
+        ? `建议参考店名位置「<strong>${esc(branch)}</strong>」切换定位后再搜。`
+        : '建议将定位切换到该门店附近后再搜。';
+      blocks.push(`<div class="distance-warning"><span>当前店铺距离约 <strong>${distText}</strong>，距离过远，小蚕 App/小程序可能无法显示。${hint}</span></div>`);
+    }
+  }
+  return blocks.join('');
+}
 function storePoiId(store, match) {
   const raw = store?.meituanPoiId ?? match?.full?.meituanPoiId ?? match?.ratio?.meituanPoiId ?? '';
   const text = String(raw).trim();
@@ -143,16 +205,30 @@ function storePoiId(store, match) {
 function row(store, kind, match, index) {
   const showBasis = match && (!globalThis.mobileApp || !confirmedMatch(match));
   const freeBadge = match ? freeMealBadge(match) : '';
+  const distInfo = resolveDistanceInfo(store, match);
+  const isFar = distInfo.meters != null && distInfo.meters > FAR_DISTANCE_METERS;
+  const distBadge = distInfo.meters != null
+    ? `<span class="badge distance-badge${isFar ? ' is-far' : ''}">距 ${formatDistance(distInfo.meters)}</span>`
+    : '<span class="badge distance-badge is-unknown">距离未知</span>';
+  const badges = match
+    ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeBadge}${distBadge}</div>`
+    : `<div class="badge-row">${distBadge}</div>`;
   const poiId = storePoiId(store, match);
   const openBtn = globalThis.mobileApp
     ? `<button type="button" class="open-meituan" data-open-name="${esc(store.name)}"${poiId ? ` data-open-poi="${esc(poiId)}"` : ''} aria-label="去美团打开 ${esc(store.name)}">去美团</button>`
     : '';
-  return `<article class="store${freeBadge ? ' is-free-card' : ''}"><div>${match ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeBadge}</div>` : ''}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${openBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">复制</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  const openXiaochanBtn = globalThis.mobileApp
+    ? `<button type="button" class="open-xiaochan" data-open-xiaochan-name="${esc(store.name)}" aria-label="去小蚕打开 ${esc(store.name)}">去小蚕</button>`
+    : '';
+  const copyLabel = globalThis.mobileApp ? '复制店名' : '复制';
+  const distWarning = distanceWarningMarkup(store, distInfo);
+  return `<article class="store${freeBadge ? ' is-free-card' : ''}"><div>${badges}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${openBtn}${openXiaochanBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">${copyLabel}</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}${distWarning}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
   const report = demo || state?.report;
   const search = $('search').value.trim().normalize('NFKC').toLowerCase();
   const onlyAvailable = !!$('only-available')?.checked;
+  const sortMode = $('sort-mode')?.value === 'distance' ? 'distance' : 'default';
   const hasRemaining = a => a?.inventoryState === 'reported_remaining' || (a?.inventoryState == null && typeof a?.inventory === 'number' && Number.isFinite(a.inventory) && a.inventory > 0);
   let rows = report ? tab === 'overlap' ? [...report.matches, ...report.candidates].map(m => ({ store:m.full, match:m })) : (tab === 'full' ? report.fullStores : report.ratioStores).map(store => ({ store })) : [];
   rows = rows.filter(({store, match}) => store.name.normalize('NFKC').toLowerCase().includes(search) || (match?.ratio?.name?.normalize('NFKC').toLowerCase().includes(search) ?? false));
@@ -170,10 +246,33 @@ function renderList() {
       return acts.length ? [{ store: { ...store, activities: acts } }] : [];
     });
   }
+  let missingDistanceCount = 0;
+  if (sortMode === 'distance' && rows.length) {
+    const decorated = rows.map((item, idx) => {
+      const dist = resolveDistanceInfo(item.store, item.match).meters;
+      if (dist == null) missingDistanceCount++;
+      return { item, idx, dist };
+    });
+    decorated.sort((a, b) => {
+      if (a.dist != null && b.dist != null) return a.dist !== b.dist ? a.dist - b.dist : a.idx - b.idx;
+      if (a.dist != null) return -1;
+      if (b.dist != null) return 1;
+      return a.idx - b.idx;
+    });
+    rows = decorated.map(entry => entry.item);
+  }
   const filterStatus = $('filter-status');
   if (filterStatus) {
-    filterStatus.hidden = !(report && onlyAvailable);
-    filterStatus.textContent = report && onlyAvailable ? `已开启本地筛选：仅显示接口明确有余量（>0）的活动，不含明确无名额与名额未知；当前显示 ${rows.length} / ${searchedCount} 家。` : '';
+    const active = Boolean(report && (onlyAvailable || sortMode === 'distance'));
+    filterStatus.hidden = !active;
+    if (active) {
+      const parts = [];
+      if (onlyAvailable) parts.push(`已开启本地筛选：仅显示接口明确有余量（>0）的活动，不含明确无名额与名额未知（${rows.length} / ${searchedCount} 家）`);
+      if (sortMode === 'distance') parts.push(missingDistanceCount > 0 ? `已按距离由近到远排序（${missingDistanceCount} 家距离未知排在末尾）` : '已按距离由近到远排序');
+      filterStatus.textContent = parts.join('；') + '。';
+    } else {
+      filterStatus.textContent = '';
+    }
   }
   if (rows.length) { $('result-list').innerHTML = rows.map(({store, match},index) => row(store, tab, match,index)).join(''); rows.forEach(({match},index)=>{if(match)bindCalculator(match,index);}); return; }
   let title = '从一个位置开始', detail = '设置位置后点击查询，或先查看演示。不会自动调用真实接口。';
@@ -415,6 +514,7 @@ $('demo').onclick = async () => {
 $('leave-demo').onclick = () => { demo = null; $('search').value = ''; render(); };
 $('search').addEventListener('input', renderList);
 if ($('only-available')) $('only-available').addEventListener('change', renderList);
+if ($('sort-mode')) $('sort-mode').addEventListener('change', renderList);
 document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { tab = button.dataset.tab; $('search').value = ''; render(); });
 setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && (state.nextAllowedAt > Date.now() - 1500 || state.waimaiCooldown?.nextAllowedAt > Date.now() - 1500)) renderQueryControls(); }, 250);
 refresh();
@@ -630,6 +730,35 @@ $('result-list')?.addEventListener('click', async event => {
   }
   return;
  }
+ const xiaochanButton = typeof target?.closest === 'function' ? target.closest('.open-xiaochan') : (target?.dataset?.openXiaochanName ? target : null);
+ if (xiaochanButton?.dataset?.openXiaochanName) {
+  if (!globalThis.mobileApp?.openXiaochan) return;
+  try {
+   await globalThis.mobileApp.openXiaochan({
+    name: xiaochanButton.dataset.openXiaochanName,
+   });
+  } catch (e) {
+   message(e?.message || '未能拉起小蚕 App，请手动打开小蚕搜索店名。', true);
+  }
+  return;
+ }
+ const addrButton = typeof target?.closest === 'function' ? target.closest('.copy-store-address') : (target?.dataset?.copyAddress ? target : null);
+ if (addrButton?.dataset?.copyAddress) {
+  try {
+   await copyTextToClipboard(addrButton.dataset.copyAddress);
+   addrButton.textContent = '已复制';
+   addrButton.className = 'copy-store-address is-copied';
+   if (addrButton._copyTimer) clearTimeout(addrButton._copyTimer);
+   addrButton._copyTimer = setTimeout(() => {
+    addrButton.textContent = '复制建议地址';
+    addrButton.className = 'copy-store-address';
+    addrButton._copyTimer = null;
+   }, 1800);
+  } catch (e) {
+   message(e?.message || '复制地址失败，请手动查看地址。', true);
+  }
+  return;
+ }
  const button = typeof target?.closest === 'function' ? target.closest('.copy-store-name') : (target?.dataset?.copyName ? target : null);
  const name = button?.dataset?.copyName;
  if (!name) return;
@@ -639,7 +768,7 @@ $('result-list')?.addEventListener('click', async event => {
   button.className = 'copy-store-name is-copied';
   if (button._copyTimer) clearTimeout(button._copyTimer);
   button._copyTimer = setTimeout(() => {
-   button.textContent = '复制';
+   button.textContent = globalThis.mobileApp ? '复制店名' : '复制';
    button.className = 'copy-store-name';
    button._copyTimer = null;
   }, 1800);

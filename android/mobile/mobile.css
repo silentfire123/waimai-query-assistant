@@ -325,10 +325,14 @@ nav#tabs span {
 }
 .result-filters {
   width: 100%;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .filter-toggle {
-  min-height: 34px;
+  min-height: 32px;
   font-size: 12.5px;
 }
 .filter-toggle input {
@@ -336,8 +340,24 @@ nav#tabs span {
   width: 15px;
   height: 15px;
 }
+.sort-control {
+  margin-left: auto;
+  font-size: 12.5px;
+  gap: 0;
+}
+.sort-control > span {
+  display: none;
+}
+.sort-control select {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 24px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
 label.search {
-  flex: 1;
+  flex: 1 0 100%;
+  width: 100%;
   height: 36px;
 }
 .search input {
@@ -390,22 +410,58 @@ label.search {
   padding: 2px 7px;
 }
 .store-head {
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 4px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  margin: 0 0 6px;
 }
 .store h3 {
   font-size: 15px;
   line-height: 1.38;
+  width: 100%;
 }
 .store-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .open-meituan,
-.copy-store-name {
+.open-xiaochan {
   min-height: 30px;
-  padding: 4px 10px;
+  padding: 4px 11px;
   font-size: 12px;
+}
+.copy-store-name {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.copy-store-name:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+  color: var(--ink-secondary);
+}
+.distance-warning {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 5px 0 6px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.48;
+}
+.copy-store-address {
+  align-self: flex-end;
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: 11.5px;
 }
 .store > div > p.form-help {
   margin: 0 0 6px;

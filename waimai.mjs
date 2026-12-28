@@ -142,6 +142,8 @@ export function parseWaimaiPage(responseJson) {
     const shopName = String(item.shopName).trim();
     const storeId = cleanId(item.id);
     const distanceMeters = parseDistanceMeters(item.distance);
+    const rawAddr = item.shopAddress ?? item.address;
+    const address = typeof rawAddr === 'string' && rawAddr.trim() ? rawAddr.trim().slice(0, 160) : null;
     const platformName = item.takeawayPlatformList?.[0]?.takeawayPlatformName ?? '';
     const shopPlatformType = num(item.shopPlatformType);
     if (shopPlatformType === 3 || isFlashPurchase({ name: shopName, platformName })) {
@@ -162,6 +164,7 @@ export function parseWaimaiPage(responseJson) {
         meituanPoiId: null,
         promotionId: cleanId(sku.id) ?? storeId,
         distanceMeters,
+        address,
         inventory: inventoryOf(sku.surplusNumber),
         inventoryState: inventoryStateOf(sku.surplusNumber),
         activityTime: parseReleaseTime(sku.releaseTimeQuantum),
