@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildReport, demoReport, searchLocations } from './poc.mjs';
-import { normalizeXiaochanFilters, normalizeSearchRadius } from './core.mjs';
+import { normalizeXiaochanFilters, normalizeSearchRadius, normalizeUiPrefs } from './core.mjs';
 
 import { collectAll } from './collector.mjs';
 import { reverseLocation, normalizeRecentLocations, upsertRecentLocations } from './location.mjs';
@@ -14,6 +14,22 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const round = v => Math.round(v * 1e6) / 1e6;
 const fingerprint = value => value ? crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 16) : '';
+
+const XIAOCHAN_WAF_COOLDOWN_MS = 10 * 60 * 1000;
+
+function xiaochanWafSummary(waf, now = Date.now()) {
+  const blockedAt = Number(waf?.blockedAt) || 0;
+  const cooldownUntil = Number(waf?.cooldownUntil) || 0;
+  const remainingMs = Math.max(0, cooldownUntil - now);
+  return {
+    active: remainingMs > 0,
+    blockedAt: blockedAt || null,
+    cooldownUntil: cooldownUntil || null,
+    remainingMs,
+    remainingMin: remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / 60000)) : 0,
+    requestsBeforeBlock: Number(waf?.requestsBeforeBlock) || 0,
+  };
+}
 
 function waimaiCooldownSummary(cache, now = Date.now()) {
   const nextAllowedAt = Number(cache?.nextAllowedAt) || 0;
@@ -62,7 +78,11 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
   const stateFile = path.join(dataDir, 'latest.json');
   const credFile = path.join(dataDir, 'credentials.json');
   const rawSettings = await readJson(configFile, { location: null });
-  let settings = { location: rawSettings?.location ?? null, recentLocations: normalizeRecentLocations(rawSettings?.recentLocations, rawSettings?.location ?? null) };
+  let settings = {
+    location: rawSettings?.location ?? null,
+    recentLocations: normalizeRecentLocations(rawSettings?.recentLocations, rawSettings?.location ?? null),
+    prefs: normalizeUiPrefs(rawSettings?.prefs),
+  };
   let credentials = await readJson(credFile, { xiaoxiaoToken: '', waimaiToken: '' });
   credentials = { xiaoxiaoToken: typeof credentials?.xiaoxiaoToken === 'string' ? credentials.xiaoxiaoToken : '', waimaiToken: typeof credentials?.waimaiToken === 'string' ? credentials.waimaiToken : '' };
   let snapshot = await readJson(stateFile, { report: null, attempt: null, channelCache: {} });
@@ -86,6 +106,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
     location: settings.location,
     locationKey: keyOf(settings.location),
     recentLocations: settings.recentLocations.map(item => ({ ...item, locationKey: keyOf(item) })),
+    prefs: settings.prefs,
     report: snapshot.report ?? null,
     attempt: snapshot.attempt ?? null,
     credentials: {
@@ -93,6 +114,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
       hasWaimaiToken: Boolean(effectiveWmToken()),
     },
     waimaiCooldown: waimaiCooldownSummary(snapshot.channelCache?.waimai),
+    xiaochanWaf: xiaochanWafSummary(snapshot.channelCache?.xiaochanWaf),
     busy, progress, nextAllowedAt, csrfToken: token,
     resultMatchesLocation: !!settings.location && snapshot.report?.context?.locationKey === keyOf(settings.location),
   });
@@ -121,6 +143,16 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
       }
       const url = new URL(req.url, `http://${expectedHost}`);
       if (req.method === 'GET' && url.pathname === '/api/state') return send(200, state());
+      if (req.method === 'GET' && url.pathname === '/api/status') {
+        const now = Date.now();
+        return send(200, {
+          busy,
+          progress,
+          nextAllowedAt,
+          waimaiCooldown: waimaiCooldownSummary(snapshot.channelCache?.waimai, now),
+          xiaochanWaf: xiaochanWafSummary(snapshot.channelCache?.xiaochanWaf, now),
+        });
+      }
       if (req.method === 'GET' && url.pathname === '/api/diagnostics') { if (!latestDiagnostic) throw fail(404, '尚无查询诊断，请先手动完成一次查询'); res.setHeader('Content-Disposition', 'attachment; filename=diagnostic.json'); return send(200, diagnosticSummary(latestDiagnostic)); }
       if (req.method === 'GET' && url.pathname === '/api/demo') return send(200, await demoReport());
       if (req.method === 'POST') {
@@ -148,12 +180,25 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
           try { await writeJson(credFile, next); credentials = next; } finally { settingsBusy = false; }
           return send(200, state());
         }
+        if (url.pathname === '/api/prefs') {
+          if (settingsBusy) throw fail(409, '正在保存设置，请稍后再试');
+          const patch = normalizeUiPrefs(input, { partial: true });
+          const nextPrefs = normalizeUiPrefs({ ...settings.prefs, ...patch });
+          settingsBusy = true;
+          try {
+            await writeJson(configFile, { location: settings.location, recentLocations: settings.recentLocations, prefs: nextPrefs });
+            settings = { ...settings, prefs: nextPrefs };
+          } finally {
+            settingsBusy = false;
+          }
+          return send(200, { prefs: structuredClone(settings.prefs) });
+        }
         if (url.pathname === '/api/location') {
           if (busy || settingsBusy) throw fail(409, '正在查询或保存位置，请稍后再修改');
           const location = validateLocation(input);
           const recentLocations = upsertRecentLocations(settings.recentLocations, location);
           settingsBusy = true;
-          try { await writeJson(configFile, { location, recentLocations }); settings = { location, recentLocations }; } finally { settingsBusy = false; }
+          try { await writeJson(configFile, { location, recentLocations, prefs: settings.prefs }); settings = { location, recentLocations, prefs: settings.prefs }; } finally { settingsBusy = false; }
           return send(200, state());
         }
         if (url.pathname === '/api/location-recent-delete') {
@@ -161,7 +206,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
           if (typeof input.locationKey !== 'string' || !input.locationKey.trim()) throw fail(400, '请指定要删除的缓存地址');
           const recentLocations = settings.recentLocations.filter(item => keyOf(item) !== input.locationKey);
           settingsBusy = true;
-          try { await writeJson(configFile, { location: settings.location, recentLocations }); settings = { ...settings, recentLocations }; } finally { settingsBusy = false; }
+          try { await writeJson(configFile, { location: settings.location, recentLocations, prefs: settings.prefs }); settings = { ...settings, recentLocations }; } finally { settingsBusy = false; }
           return send(200, state());
         }
         if (url.pathname === '/api/import-location') {
@@ -175,7 +220,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
           if (busy || settingsBusy) throw fail(409, '正在查询或保存位置，请稍后再导入');
           const recentLocations = upsertRecentLocations(settings.recentLocations, location);
           settingsBusy = true;
-          try { await writeJson(configFile, { location, recentLocations }); settings = { location, recentLocations }; } finally { settingsBusy = false; }
+          try { await writeJson(configFile, { location, recentLocations, prefs: settings.prefs }); settings = { location, recentLocations, prefs: settings.prefs }; } finally { settingsBusy = false; }
           return send(200, state());
         }
         if (url.pathname === '/api/query/stop') {
@@ -224,6 +269,22 @@ export async function createApp({ dataDir = process.env.DATA_DIR || path.join(ro
               });
               diagnosticData = data;
               if (data.waimaiCache) snapshot.channelCache = { ...(snapshot.channelCache ?? {}), waimai: data.waimaiCache };
+              const xcReqs = Number(data.xiaochanRequests) || ((Number(data.pagination?.full?.requests) || 0) + (Number(data.pagination?.ratio?.requests) || 0));
+              const wafTriggered = Boolean(
+                data.wafBlocked === true
+                || (data.errors ?? []).some(e => e?.code === 'UPSTREAM_WAF')
+                || data.pagination?.full?.stopReason === 'waf'
+                || data.pagination?.ratio?.stopReason === 'waf',
+              );
+              if (wafTriggered) {
+                const now = Date.now();
+                snapshot.channelCache = {
+                  ...(snapshot.channelCache ?? {}),
+                  xiaochanWaf: { blockedAt: now, cooldownUntil: now + XIAOCHAN_WAF_COOLDOWN_MS, requestsBeforeBlock: xcReqs },
+                };
+              } else if (xcReqs > 0) {
+                snapshot.channelCache = { ...(snapshot.channelCache ?? {}), xiaochanWaf: null };
+              }
               const report = { ...buildReport({ ...data, ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}) }), context };
               snapshot.attempt = { status: report.status, generatedAt: report.generatedAt, context, errors: report.errors, pagination: report.pagination };
               // 全部失败时保留上次名单，并单独显示失败状态。

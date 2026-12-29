@@ -1,5 +1,5 @@
 import {createMobileApp} from './api-engine.mjs';
-import {storage,randomUUID,nativeCall,isVpnActive} from './platform.mjs';
+import {storage,randomUUID,nativeCall,isVpnActive,setKeepScreenOn} from './platform.mjs';
 import {codeVersion} from './version.mjs';
 try {
  globalThis.mobileApp=createMobileApp({storage,uuid:randomUUID,codeVersion,isVpnActive});
@@ -9,6 +9,8 @@ try {
  globalThis.mobileApp.copyText=text=>nativeCall('copy',{text});
  globalThis.mobileApp.openMeituan=({name,meituanPoiId}={})=>nativeCall('openMeituan',{name,meituanPoiId:meituanPoiId??''});
  globalThis.mobileApp.openXiaochan=({name}={})=>nativeCall('openXiaochan',{name:name??''});
+ globalThis.mobileApp.openWechat=({name}={})=>nativeCall('openWechat',{name:name??''});
+ globalThis.mobileApp.setKeepScreenOn=enabled=>{if(typeof setKeepScreenOn==='function')setKeepScreenOn(Boolean(enabled));};
  const openNativeSettings=async()=>{
   if(globalThis.mobileApp.isBusy()){const m=document.getElementById('message');if(m){m.hidden=false;m.textContent='正在查询，请结束后修改凭证';}return;}
   try{await nativeCall('settings');await globalThis.mobileAppRefresh?.();}

@@ -2,7 +2,7 @@
 // 协议参考 zhexuan666777888/xiaochan WmmtHttp.java / WmmtServiceImpl.java。
 // 重要防封边界：歪麦实测高频轮询会直接永封账号，强制执行 45 分钟持久化硬冷却，
 // 冷却期内绝不发出任何歪麦网络请求，同位置直接复用上次缓存。
-import { aesEcbEncryptBase64, aesEcbDecryptBase64, rsaEncryptBase64, rsaDecryptBase64, fetchUpstream as fetch } from './platform.mjs';
+import { aesEcbEncryptBase64, aesEcbDecryptBase64, rsaEncryptBase64, rsaDecryptBase64, readResourceJson, fetchUpstream as fetch } from './platform.mjs';
 import { isFlashPurchase } from './matcher.mjs';
 
 export const WAIMAI_COOLDOWN_MS = 45 * 60 * 1000;
@@ -29,7 +29,20 @@ let cachedPublicKey = SOURCE_PUBLIC_KEY;
 let cachedPrivateKey = SOURCE_PRIVATE_KEY;
 let lastKeyFailureAt = 0;
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms, signal) => new Promise(resolve => {
+  if (signal?.aborted) return resolve();
+  const done = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener?.('abort', done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  signal?.addEventListener?.('abort', done, { once: true });
+});
+const makeSignal = (signal, timeoutMs) => {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return signal ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal) : timeoutSignal;
+};
 const num = v => (typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number.isFinite(Number(v)) ? Number(v) : null;
 const cleanId = v => typeof v === 'string' ? (v.trim() && v.trim() !== '0' ? v.trim() : null) : (Number.isSafeInteger(v) && v > 0 ? String(v) : null);
 const inventoryOf = v => { const n = num(v); return n != null && n >= 0 ? n : null; };
@@ -203,12 +216,13 @@ export function parseWaimaiPage(responseJson) {
   return { full, ratio, scrollPageData, rawCount: list.length, excludedOtherPlatform, rawList: list };
 }
 
-async function ensureKeys({ token, city, fetchFn, aesEncrypt, aesDecrypt, now }) {
+async function ensureKeys({ token, city, fetchFn, aesEncrypt, aesDecrypt, now, signal }) {
+  if (signal?.aborted) return;
   if (now() - lastKeyFailureAt < KEY_FAILURE_BACKOFF_MS) return;
   try {
     const reqJson = JSON.stringify({ json: aesEncrypt(JSON.stringify({ city: city || '' }), LEGACY_AES_KEY) });
     const headers = buildCommonHeaders(token, city, aesEncrypt, now());
-    const resp = await fetchFn(CONFIG_URL, { method: 'POST', headers, body: reqJson, signal: AbortSignal.timeout(5000) });
+    const resp = await fetchFn(CONFIG_URL, { method: 'POST', headers, body: reqJson, signal: makeSignal(signal, 5000) });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const outer = JSON.parse(await resp.text());
     if (Number(outer?.code) !== 1 || !outer?.data) throw new Error('newServiceConfig code!=1');
@@ -217,7 +231,8 @@ async function ensureKeys({ token, city, fetchFn, aesEncrypt, aesDecrypt, now })
       cachedPublicKey = data.publicKey;
       cachedPrivateKey = data.privateKey;
     }
-  } catch {
+  } catch (e) {
+    if (signal?.aborted || e?.name === 'AbortError') return;
     // 5 分钟冷却，降级沿用源码兜底密钥，避免每次拉取卡死
     lastKeyFailureAt = now();
   }
@@ -243,6 +258,7 @@ export async function queryWaimai({
   pause = sleep,
   fetchFn = fetch,
   cryptoOps = {},
+  signal,
 } = {}) {
   const aesEncrypt = cryptoOps.aesEcbEncryptBase64 ?? aesEcbEncryptBase64;
   const aesDecrypt = cryptoOps.aesEcbDecryptBase64 ?? aesEcbDecryptBase64;
@@ -304,10 +320,30 @@ export async function queryWaimai({
     };
   }
 
-  const trimmedToken = typeof token === 'string' ? token.trim() : '';
-  const city = typeof location?.city === 'string' && location.city.trim() ? location.city.trim() : '长沙市';
+  if (signal?.aborted) {
+    stats.stopReason = 'user_stopped';
+    coverage.push('歪麦霸王餐：用户已停止查询，未再发起请求');
+    return { full: [], ratio: [], errors, coverage, pagination: stats, nextCache: cache, cooldownInfo: null };
+  }
 
-  await ensureKeys({ token: trimmedToken, city, fetchFn, aesEncrypt, aesDecrypt, now: clock });
+  const trimmedToken = typeof token === 'string' ? token.trim() : '';
+  let city = typeof location?.city === 'string' && location.city.trim() ? location.city.trim() : '';
+  if (!city && location?.adcode != null) {
+    try {
+      const cities = await readResourceJson('cities.json');
+      const found = cities?.[String(location.adcode)];
+      if (typeof found === 'string' && found.trim()) city = found.trim();
+    } catch { /* 忽略城市映射读取异常 */ }
+  }
+  if (!city) city = '长沙市';
+
+  await ensureKeys({ token: trimmedToken, city, fetchFn, aesEncrypt, aesDecrypt, now: clock, signal });
+
+  if (signal?.aborted) {
+    stats.stopReason = 'user_stopped';
+    coverage.push('歪麦霸王餐：用户已停止查询，未再发起请求');
+    return { full: [], ratio: [], errors, coverage, pagination: stats, nextCache: cache, cooldownInfo: null };
+  }
 
   const full = [], ratio = [];
   const seenKeys = new Set();
@@ -316,6 +352,7 @@ export async function queryWaimai({
   stats.stopReason = 'page_limit';
 
   for (let page = 1; page <= plannedPages; page++) {
+    if (signal?.aborted) { stats.stopReason = 'user_stopped'; break; }
     const pageStarted = clock();
     try {
       log(`歪麦霸王餐：查询第 ${page} 页（45 分钟防封保护）…`);
@@ -349,7 +386,7 @@ export async function queryWaimai({
         method: 'POST',
         headers,
         body: encryptedBody,
-        signal: AbortSignal.timeout(15000),
+        signal: makeSignal(signal, 15000),
       });
       const resBody = await response.text();
       if (!response.ok) {
@@ -445,8 +482,12 @@ export async function queryWaimai({
         break;
       }
       scrollPageData = parsed.scrollPageData;
-      if (page < plannedPages) await pause(PAGE_PAUSE_MS);
+      if (page < plannedPages && !signal?.aborted) await pause(PAGE_PAUSE_MS, signal);
     } catch (e) {
+      if (signal?.aborted || e?.name === 'AbortError') {
+        stats.stopReason = 'user_stopped';
+        break;
+      }
       lastErrorCode = e.code || 'WM_UNAVAILABLE';
       errors.push({
         source: 'waimai',
@@ -457,6 +498,11 @@ export async function queryWaimai({
       stats.stopReason = e.code === 'WM_AUTH_EXPIRED' ? 'auth_required' : 'error';
       break;
     }
+  }
+
+  if (stats.requests === 0 && stats.stopReason === 'user_stopped') {
+    coverage.push('歪麦霸王餐：用户已停止查询，未再发起请求');
+    return { full: [], ratio: [], errors, coverage, pagination: stats, nextCache: cache, cooldownInfo: null };
   }
 
   const finishedMs = clock();

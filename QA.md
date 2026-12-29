@@ -1,6 +1,6 @@
 # 验证说明
 
-更新：2026-11-17。当前源码与已发布安装包为 1.0.6，已移除歪麦渠道；历史多渠道测试和旧版本数字仅作追溯，见 docs/history/ 和各版本发布说明。
+更新：2026-12-29。当前源码基于 1.3.0 叠加了一轮三端（手机 APK / 本地网页 / Windows 桌面小组件）稳定性、性能与体验修复；历史版本记录见 [docs/history/README.md](docs/history/README.md)。
 
 ## 回归入口
 
@@ -9,40 +9,24 @@ npm test
 npm run android:assets
 ```
 
-全量 Node 测试 **125/125 通过，无跳过**。退役歪麦客户端、会话与分页测试随功能移除；新增小蚕时段和单渠道兼容回归，不能将新旧测试数量直接视为覆盖率比较。
+同时执行桌面 Electron 烟测与 Android 完整构建/JVM 自测：
 
-本轮重点覆盖：
+```powershell
+# Android 完整构建 + 签名校验 + ZIP 门禁
+.\scripts\build-android.ps1 -JavaHome <JDK> -PlatformJar <android.jar> -BuildTools <build-tools> -SigningKey <jks>
 
-- 只请求小蚕的满返和比例返 RPC，旧渠道回调不触发；身份配置失败、WAF和鉴权有界停止。
-- 活动级开始／结束时刻、规范化、跨午夜、24:00；缺失、非法及歧义值为未知；营业时间不补活动时间，比例返不继承门店层时段。
-- 旧混合报告筛成小蚕并重新匹配／计数，保持原时间、位置上下文与不完整状态；读取不改原对象，手机失败与重启后仍保留原缓存。
-- 无名额与未知名额、固定返、可靠ID与候选分离、分页停止、计算器切换及手填、定位／搜索互斥、失败保留和脱敏诊断。
-- 最终 APK 资源依赖、ZIP 路径、重复项与私有文件排除；额外拒绝退役渠道模块。
+# Windows 桌面小组件烟测
+cd desktop && .\node_modules\.bin\electron.cmd . --smoke-test
+```
 
-## 构建与协议观察
+## 本轮重点覆盖（2026-12-29）
 
-- Android完整Java／DEX、资源编译、对齐、v2/v3签名和最终APK门禁通过。实际manifest为1.0.6/versionCode9，codeVersion=178b054715f9，签名与1.0.5一致。产物与摘要见 docs/release-1.0.6.md。
-- 对生产 `NetworkPolicy.java` 的6项JVM检查通过：三种小蚕只读RPC放行，两种退役歪麦URL及HTTP拒绝。临时证据位于系统Temp的 `xiaochan-native-check-kOeO8n/result.txt`。
-- 仅发起匿名小蚕满返和比例返各一页，用于核对时间字段。满返返回活动时刻及独立营业时间，比例返未见时间字段。只保存字段与时间样本摘要，不保存位置、商家或原始响应；证据在忽略目录 `data/diagnostics/xiaochan-time-20261117/field-summary.json`。
-- 桌面实际createApp服务的独立补充烟测确认：读取旧混合缓存不改写文件，失败后只显示小蚕且保留原始报告；证据在本机Temp的 `xiaochan-upgrade-smoke-0MTuoe/result.json`。
-- 最终文案修改后的13项共享界面回归再次通过。机械设计检测对本轮变更界面返回空问题列表；它不代替运行验证。
-
-## 独立运行 QA
-
-独立代理使用OS Temp中的一次性代码副本、虚构上游与原生桥接，完成16项运行场景，未发现未修复的功能失败；结论为“通过但有真机缺口”。桌面和375×812手机界面实际执行了设置位置、查询、活动展开、时段／未知显示、计算器、搜索、标签切换、演示、partial／blocked／empty和重启流程。
-
-375px实际视口下，body／document宽360，无横向溢出。18条虚构上游调用均指向小蚕，只包含两种活动RPC与地址搜索；旧渠道回调为0次。旧混合缓存只投影小蚕，失败后原始报告保持完整。两端新单渠道文案复验通过，页面控制台warn/error为空。
-
-完整报告保留在本机OS Temp的 `qa-xiaochan-only-euYOTN/qa.report.md`，同目录保留请求日志、API读回和虚构状态证据。浏览器截图已在工具记录中显示，但受支持接口未提供本地截图存档；完整DevTools网络日志也不可用，网络边界由独立回放请求记录验证。这两项证据缺口保留，不冒充已完成真机验收。独立QA自建进程和三个浏览器标签均已关闭，视口覆盖已重置；临时源码副本的递归清理被自动审批拒绝（仅返回 blocked by policy），副本及虚构状态保留在同一Temp目录，没有遗留运行进程。
+- **双端统一偏好持久化（`/api/prefs`）与轻量轮询（`/api/status`）**：验证在 Android WebView 彻底禁用 `localStorage` 及桌面小组件每次随机端口重启的场景下，主题、星标收藏、常用搜索词与扩搜范围均可立即生效并跨重启保留；验证手机端 `/api/status` 轮询期间 0 次调用 Keystore 凭证读取。
+- **小蚕 HTTP 403 精确判封与非阻塞 10 分钟软冷却**：验证任意正文（含空正文）的 HTTP 403 均判定为 `UPSTREAM_WAF`、展示 VPN 提示与 403 软冷却倒计时，关闭 VPN 手动重试成功后自动清除。
+- **三渠道并发采集、可中断取消与限距边界**：验证小蚕/晓晓/歪麦按域名并发拉取与 `AbortSignal` 实时中止（歪麦未发列表请求即中止时不触发 45 分钟冷却）；验证多点扩搜限距保留中心单点的无距离晓晓/歪麦门店，同时继续按契约剔除小蚕未知距离及超距门店；验证歪麦缺失 `city` 时按 `adcode` 从 `cities.json` 反查。
+- **前端与移动端交互**：验证「只看免评价」兼容晓晓「无需反馈」、切 Tab 保留搜索词、非重合页隐藏「只看 0 元/倒赚」、手机端按实际渠道智能展示「去小蚕 / 去微信」、桌面小组件 `.dw-scroll-root` 驱动「回到顶部」按钮。
+- **原生与打包门禁**：全量 Node 单测通过；Java `--release 8` 编译、D8 DEX、aapt2、zipalign、apksigner v2/v3 校验、`verify-android-apk.ps1` ZIP 门禁、JVM 37 项 `NativeSelfTest` 及 Electron 桌面小组件 `--smoke-test` 全部通过。
 
 ## 验收边界
 
-尚未连接 Android 真机或模拟器，1.0.6 的覆盖安装、原生 GPS／系统地址服务、Keystore、真实手机网络出口和系统文件保存仍需实际设备验收。用户此前对1.0.5的反馈仅支持该旧版在关闭VPN后查询成功。
-
-单页时间字段观察不保证20页覆盖、其他位置、未来协议、当前报名资格、活动可叠加或到账。公开仓库不是已部署服务；本轮已发布1.0.6自用测试版，未更改用户已有服务。
-
-## 1.0.6 发布核对
-
-- 2026-11-17 07:13:08（America/Los_Angeles）发布自用测试版；GitHub published_at=2026-11-17T15:13:08Z。
-- 标签1.0.6指向`96912eea13d8ea82c715dc1c6ef82eccd3ecb02c`；发布提交的Windows和Ubuntu CI均成功。
-- APK和SHA256SUMS.txt从远端下载后分别与本地SHA256逐字节摘要匹配，GitHub附件digest也一致；旧Release与标签保留。
+尚未连接 Android 真机或模拟器；暗色模式原生弹窗渲染、室内 `FUSED_PROVIDER` 8 秒定位兜底、`FLAG_KEEP_SCREEN_ON` 息屏防冻结、微信跳转、真实 APK 覆盖安装与下载进度刷新，以及 Windows 多显示器与便携版开机自启仍需真机实测确认。

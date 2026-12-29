@@ -1,8 +1,17 @@
 import {collectAll} from '../../collector.mjs';
-import {buildReport,demoReport,searchLocations,normalizeXiaochanFilters,normalizeSearchRadius} from '../../core.mjs';
+import {buildReport,demoReport,searchLocations,normalizeXiaochanFilters,normalizeSearchRadius,normalizeUiPrefs} from '../../core.mjs';
 import {toGcj02,normalizeRecentLocations,upsertRecentLocations} from '../../location.mjs';
 import {readResourceJson,getConfig} from '../../platform.mjs';
 import {diagnosticSummary} from '../../diagnostic-core.mjs';
+
+const XIAOCHAN_WAF_COOLDOWN_MS=10*60*1000;
+
+function xiaochanWafSummary(waf,now){
+ const blockedAt=Number(waf?.blockedAt)||0;
+ const cooldownUntil=Number(waf?.cooldownUntil)||0;
+ const remainingMs=Math.max(0,cooldownUntil-now);
+ return {active:remainingMs>0,blockedAt:blockedAt||null,cooldownUntil:cooldownUntil||null,remainingMs,remainingMin:remainingMs>0?Math.max(1,Math.ceil(remainingMs/60000)):0,requestsBeforeBlock:Number(waf?.requestsBeforeBlock)||0};
+}
 
 function waimaiCooldownSummary(cache,now){
  const nextAllowedAt=Number(cache?.nextAllowedAt)||0;
@@ -14,7 +23,7 @@ function waimaiCooldownSummary(cache,now){
 export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,search=searchLocations,clock=Date.now,cooldownMs=10000,isVpnActive=()=>false,readConfig=key=>{try{return getConfig(key);}catch{return undefined;}}}) {
  let saved=storage.read()??{};
  if(saved.version!=null&&saved.version!==1)throw Error('手机缓存版本不兼容，请先备份或清除应用数据');
- let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),snapshot=saved.snapshot??{report:null,attempt:null},channelCache=saved.channelCache??{},diagnostic=saved.diagnostic??null;
+ let location=saved.location??null,recentLocations=normalizeRecentLocations(saved.recentLocations,location),prefs=normalizeUiPrefs(saved.prefs),snapshot=saved.snapshot??{report:null,attempt:null},channelCache=saved.channelCache??{},diagnostic=saved.diagnostic??null;
  let locating=false,busy=false,progress='',nextAllowedAt=Number(saved.nextAllowedAt)||0,locationNextAt=0,activeAbort=null;
  const keyOf=loc=>loc?JSON.stringify([loc.lat,loc.lng,loc.adcode]):null;
  const checkVpn=()=>{try{return Boolean(isVpnActive());}catch{return false;}};
@@ -22,11 +31,11 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
   const xx=readConfig('HAS_XX_TOKEN'),wm=readConfig('HAS_WM_TOKEN');
   return {hasXiaoxiaoToken:xx===true||xx==='true'||xx==='1',hasWaimaiToken:wm===true||wm==='true'||wm==='1',waimaiTokenFingerprint:typeof readConfig('WM_TOKEN_FP')==='string'?readConfig('WM_TOKEN_FP'):''};
  };
- const persist=()=>storage.write({version:1,location,recentLocations,snapshot,channelCache,diagnostic,nextAllowedAt});
+ const persist=()=>storage.write({version:1,location,recentLocations,prefs,snapshot,channelCache,diagnostic,nextAllowedAt});
  if(snapshot.attempt?.status==='running'){snapshot={...snapshot,attempt:{...snapshot.attempt,status:'blocked',errors:[{source:'query',message:'上次查询被系统中断，请在前台手动重试；已保存的结果保留'}]}};nextAllowedAt=clock()+cooldownMs;persist();}
  const state=()=>{
-  const flags=credFlags();
-  return structuredClone({codeVersion,location,locationKey:keyOf(location),recentLocations:recentLocations.map(item=>({...item,locationKey:keyOf(item)})),report:snapshot.report??null,attempt:snapshot.attempt??null,credentials:{hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken},waimaiCooldown:waimaiCooldownSummary(channelCache?.waimai,clock()),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
+  const flags=credFlags(),now=clock();
+  return structuredClone({codeVersion,location,locationKey:keyOf(location),recentLocations:recentLocations.map(item=>({...item,locationKey:keyOf(item)})),prefs,report:snapshot.report??null,attempt:snapshot.attempt??null,credentials:{hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken},waimaiCooldown:waimaiCooldownSummary(channelCache?.waimai,now),xiaochanWaf:xiaochanWafSummary(channelCache?.xiaochanWaf,now),busy,progress,nextAllowedAt,csrfToken:'phone-local',resultMatchesLocation:!!location&&snapshot.report?.context?.locationKey===keyOf(location)});
  };
  function validate(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('请填写查询位置');
@@ -45,6 +54,10 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
    data=await collect(pages,{location:chosen,locationKey:context.locationKey,xiaochanFilters:context.xiaochanFilters,...(searchRadiusMeters>0?{searchRadiusMeters}:{}),signal:abortSignal,log:message=>{progress=message;},hasXiaoxiaoToken:flags.hasXiaoxiaoToken,hasWaimaiToken:flags.hasWaimaiToken,waimaiTokenFingerprint:flags.waimaiTokenFingerprint,waimaiCache:channelCache?.waimai??null,clock});
    vpnActive=vpnActive||checkVpn();
    if(data.waimaiCache)channelCache={...channelCache,waimai:data.waimaiCache};
+   const xcReqs=Number(data.xiaochanRequests)||((Number(data.pagination?.full?.requests)||0)+(Number(data.pagination?.ratio?.requests)||0));
+   const wafTriggered=Boolean(data.wafBlocked===true||(data.errors??[]).some(e=>e?.code==='UPSTREAM_WAF')||data.pagination?.full?.stopReason==='waf'||data.pagination?.ratio?.stopReason==='waf');
+   if(wafTriggered){const now=clock();channelCache={...channelCache,xiaochanWaf:{blockedAt:now,cooldownUntil:now+XIAOCHAN_WAF_COOLDOWN_MS,requestsBeforeBlock:xcReqs}};}
+   else if(xcReqs>0){channelCache={...channelCache,xiaochanWaf:null};}
    const report={...buildReport({...data,...(searchRadiusMeters>0?{searchRadiusMeters}:{})}),context};
    snapshot.attempt={status:report.status,generatedAt:report.generatedAt,context,errors:report.errors,pagination:report.pagination,...(vpnActive?{vpnActive:true}:{})};
    if(report.status!=='blocked')snapshot.report=report;
@@ -58,6 +71,8 @@ export function createMobileApp({storage,uuid,codeVersion,collect=collectAll,sea
  }
  return {isBusy:()=>busy||locating,async request(route,value){
   if(route==='/api/state')return state();
+  if(route==='/api/status'){const now=clock();return {busy,progress,nextAllowedAt,waimaiCooldown:waimaiCooldownSummary(channelCache?.waimai,now),xiaochanWaf:xiaochanWafSummary(channelCache?.xiaochanWaf,now)};}
+  if(route==='/api/prefs'){const patch=normalizeUiPrefs(value,{partial:true}),oldPrefs=prefs;prefs=normalizeUiPrefs({...prefs,...patch});try{persist();}catch(error){prefs=oldPrefs;throw error;}return {prefs:structuredClone(prefs)};}
   if(route==='/api/demo')return demoReport();
   if(route==='/api/diagnostics'){if(!diagnostic)throw Error('尚无查询诊断，请先手动完成一次查询');return diagnosticSummary(diagnostic);}
   if(route==='/api/import-location')throw Error('手机不读取电脑旧配置，请搜索地址选点');

@@ -1,32 +1,36 @@
 import {calculate,bestCombination,overlapTimeRange} from '/calculator.mjs';
 'use strict';
 const $ = id => document.getElementById(id);
+function applyTheme(theme) {
+  if (typeof document === 'undefined') return;
+  const root = document?.documentElement;
+  const toggle = $('theme-toggle');
+  const dark = theme === 'dark';
+  if (root?.dataset) root.dataset.theme = dark ? 'dark' : 'light';
+  else root?.setAttribute?.('data-theme', dark ? 'dark' : 'light');
+  try { globalThis.AndroidNative?.setTheme?.(dark ? 'dark' : 'light'); } catch {}
+  if (toggle) {
+    toggle.setAttribute?.('aria-pressed', String(dark));
+    const label = dark ? '切换到浅色模式' : '切换到暗色模式';
+    toggle.setAttribute?.('aria-label', label);
+    toggle.setAttribute?.('title', label);
+  }
+}
 function initTheme() {
   if (typeof document === 'undefined') return;
   const root = document?.documentElement;
   const toggle = $('theme-toggle');
-  const apply = theme => {
-    const dark = theme === 'dark';
-    if (root?.dataset) root.dataset.theme = dark ? 'dark' : 'light';
-    else root?.setAttribute?.('data-theme', dark ? 'dark' : 'light');
-    try { globalThis.AndroidNative?.setTheme?.(dark ? 'dark' : 'light'); } catch {}
-    if (toggle) {
-      toggle.setAttribute?.('aria-pressed', String(dark));
-      const label = dark ? '切换到浅色模式' : '切换到暗色模式';
-      toggle.setAttribute?.('aria-label', label);
-      toggle.setAttribute?.('title', label);
-    }
-  };
   let saved = '';
   try { saved = globalThis.localStorage?.getItem?.('waimai-theme') || ''; } catch {}
   const initial = saved === 'dark' || saved === 'light'
     ? saved
     : (root?.dataset?.theme === 'dark' ? 'dark' : 'light');
-  apply(initial);
+  applyTheme(initial);
   toggle?.addEventListener?.('click', () => {
     const next = root?.dataset?.theme === 'dark' ? 'light' : 'dark';
-    apply(next);
+    applyTheme(next);
     try { globalThis.localStorage?.setItem?.('waimai-theme', next); } catch {}
+    typeof persistUiPrefsPatch === 'function' && persistUiPrefsPatch({ theme: next });
   });
 }
 initTheme();
@@ -102,6 +106,13 @@ async function api(route, value) {
   if (!response.ok) throw new Error(data.error || '请求失败，请稍后再试');
   return data;
 }
+let prefsSynced = false;
+function persistUiPrefsPatch(patch) {
+  if (!patch || typeof patch !== 'object') return;
+  if (typeof api !== 'function') return;
+  if (!connected && !globalThis.mobileApp) return;
+  api('/api/prefs', patch).then(res => { if (state && res?.prefs) state.prefs = res.prefs; }).catch(() => {});
+}
 function message(text, error = false) {
   $('message').hidden = !text; $('message').textContent = text; $('message').className = error ? 'error' : '';
 }
@@ -144,6 +155,7 @@ const FAVORITES_STORAGE_KEY = 'waimai-favorites';
 const SAVED_SEARCHES_KEY = 'waimai-saved-searches';
 const SEARCH_RADIUS_KEY = 'waimai-search-radius';
 let memoryFavorites = null;
+let memorySavedSearches = null;
 
 function normFavoriteKey(name) {
   return String(name ?? '').normalize('NFKC').toLowerCase().replace(/[\s·・、，,。._/\\|—-]+/g, '');
@@ -168,7 +180,9 @@ function loadFavoritesSet() {
 }
 function persistFavoritesSet(set) {
   memoryFavorites = set;
-  try { globalThis.localStorage?.setItem?.(FAVORITES_STORAGE_KEY, JSON.stringify([...set].slice(0, 300))); } catch {}
+  const list = [...set].slice(0, 300);
+  try { globalThis.localStorage?.setItem?.(FAVORITES_STORAGE_KEY, JSON.stringify(list)); } catch {}
+  typeof persistUiPrefsPatch === 'function' && persistUiPrefsPatch({ favorites: list });
 }
 function favoriteKeysFor(store, match) {
   const keys = [];
@@ -193,7 +207,9 @@ function toggleFavoriteKey(rawKey) {
 }
 function isNoReviewActivity(a) {
   const cond = String(a?.condition ?? '');
-  return cond.includes('无需评价') || cond.includes('无需品鉴意见') || cond.includes('免评价') || cond.includes('免评');
+  return cond.includes('无需评价') || cond.includes('无需品鉴意见') || cond.includes('无需反馈')
+    || cond.includes('免评价') || cond.includes('免评') || cond.includes('免反馈')
+    || cond.includes('不用评价') || cond.includes('不评价');
 }
 function isSoldOutActivity(a) {
   return a?.inventoryState === 'sold_out' || a?.inventory === 0;
@@ -346,21 +362,31 @@ function row(store, kind, match, index) {
   const badges = match
     ? `<div class="badge-row"><span class="badge ${confirmedMatch(match) ? '' : 'candidate'}">${confirmedMatch(match) ? '同 ID 重合' : '待核对候选'}</span>${freeBadge}${distBadge}</div>`
     : `<div class="badge-row">${distBadge}</div>`;
+  const rowActivities = match
+    ? [...(match.full?.activities || []), ...(match.ratio?.activities || [])]
+    : (store?.activities || []);
+  const hasXiaochan = !rowActivities.length || rowActivities.some(a => !a?.source || a.source === 'xiaochan');
+  const hasWechat = rowActivities.some(a => a?.source === 'xiaoxiao' || a?.source === 'waimai');
   const poiId = storePoiId(store, match);
   const openBtn = globalThis.mobileApp
     ? `<button type="button" class="open-meituan" data-open-name="${esc(store.name)}"${poiId ? ` data-open-poi="${esc(poiId)}"` : ''} aria-label="去美团打开 ${esc(store.name)}">去美团</button>`
     : '';
-  const openXiaochanBtn = globalThis.mobileApp
+  const openXiaochanBtn = globalThis.mobileApp && hasXiaochan
     ? `<button type="button" class="open-xiaochan" data-open-xiaochan-name="${esc(store.name)}" aria-label="去小蚕打开 ${esc(store.name)}">去小蚕</button>`
+    : '';
+  const openWechatBtn = globalThis.mobileApp && hasWechat
+    ? `<button type="button" class="open-wechat" data-open-wechat-name="${esc(store.name)}" aria-label="复制店名去微信搜索 ${esc(store.name)}">去微信</button>`
     : '';
   const copyLabel = globalThis.mobileApp ? '复制店名' : '复制';
   const favKey = normFavoriteKey(store.name);
   const isFav = isFavoriteStore(store, match);
   const favBtn = `<button type="button" class="fav-store${isFav ? ' is-fav' : ''}" data-fav-key="${esc(favKey)}" data-fav-name="${esc(store.name)}" aria-pressed="${isFav}" aria-label="${isFav ? '取消收藏' : '收藏'} ${esc(store.name)}" title="${isFav ? '取消收藏' : '收藏常吃门店'}">${isFav ? '★' : '☆'}</button>`;
   const distWarning = distanceWarningMarkup(store, distInfo);
-  return `<article class="store${freeBadge ? ' is-free-card' : ''}${isFav ? ' is-fav-card' : ''}"><div>${badges}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${favBtn}${openBtn}${openXiaochanBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">${copyLabel}</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}${distWarning}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
+  return `<article class="store${freeBadge ? ' is-free-card' : ''}${isFav ? ' is-fav-card' : ''}"><div>${badges}<div class="store-head"><h3>${esc(store.name)}</h3><div class="store-actions">${favBtn}${openBtn}${openXiaochanBtn}${openWechatBtn}<button type="button" class="copy-store-name" data-copy-name="${esc(store.name)}" aria-label="复制店名 ${esc(store.name)}">${copyLabel}</button></div></div>${showBasis?`<p class="form-help">${esc(match.basis)}</p>`:''}${distWarning}<div class="activity-groups">${match ? activityGroup(match.full,'full') + activityGroup(match.ratio,'ratio') : activityGroup(store,kind)}</div>${match ? calculatorMarkup(match,index) : ''}</div><span class="store-kind">${match ? '两类名单交集' : kind === 'full' ? '实付满返' : '比例返'}</span></article>`;
 }
 function renderList() {
+  const profitWrap = $('only-profit-wrap');
+  if (profitWrap) profitWrap.hidden = tab !== 'overlap';
   const report = demo || state?.report;
   const searchRaw = $('search')?.value?.trim?.() ?? '';
   const parsedSearch = parseSearchQuery(searchRaw);
@@ -491,11 +517,26 @@ function renderList() {
   $('result-list').innerHTML = `<div class="empty">${emptyIcon}<h3>${title}</h3><p>${detail}</p></div>`;
 }
 function renderChannelPills() {
+  if (!state) return;
+  const compact = Boolean(globalThis.mobileApp);
+  const xcPill = $('pill-xiaochan');
+  if (xcPill) {
+    const waf = state.xiaochanWaf;
+    const wafMin = waf?.active && waf.cooldownUntil > Date.now()
+      ? Math.max(1, Math.ceil((waf.cooldownUntil - Date.now()) / 60000))
+      : 0;
+    if (wafMin > 0) {
+      xcPill.textContent = compact ? `小蚕 · 403冷却${wafMin}分` : `小蚕 · 403 建议冷却（剩 ${wafMin} 分）`;
+      xcPill.className = 'channel-pill is-cooldown';
+    } else {
+      xcPill.textContent = compact ? '小蚕 · 就绪' : '小蚕 · 免登录';
+      xcPill.className = 'channel-pill is-ready';
+    }
+  }
   const xxPill = $('pill-xiaoxiao'), wmPill = $('pill-waimai');
-  if (!xxPill || !wmPill || !state) return;
+  if (!xxPill || !wmPill) return;
   const hasXx = Boolean(state.credentials?.hasXiaoxiaoToken);
   const hasWm = Boolean(state.credentials?.hasWaimaiToken);
-  const compact = Boolean(globalThis.mobileApp);
   xxPill.textContent = compact
     ? (hasXx ? '晓晓 · 已配' : '晓晓 · 未配')
     : (hasXx ? '晓晓 · 已配置令牌' : '晓晓 · 未配置令牌（跳过）');
@@ -525,8 +566,19 @@ function renderQueryControls() {
     if (!state.busy) stopBtn.disabled = false;
   }
   if ($('search-radius')) $('search-radius').disabled = !!state.busy;
-  $('query-hint').textContent = state.busy ? state.progress || '正在获取活动名单…' : wait ? '稍作等待，减少接口压力' : '手动查询 · 不会自动刷新接口';
-  if (globalThis.mobileApp) $('query-hint').hidden = !state.busy && wait === 0;
+  const waf = state.xiaochanWaf;
+  const wafMin = !state.busy && wait === 0 && waf?.active && waf.cooldownUntil > Date.now()
+    ? Math.max(1, Math.ceil((waf.cooldownUntil - Date.now()) / 60000))
+    : 0;
+  const wafReqs = Number(waf?.requestsBeforeBlock) || 0;
+  $('query-hint').textContent = state.busy
+    ? state.progress || '正在获取活动名单…'
+    : wait
+      ? '稍作等待，减少接口压力'
+      : wafMin > 0
+        ? `小蚕近期触发 403（上次发 ${wafReqs} 次请求），建议关闭 VPN、改单点或约 ${wafMin} 分钟后再试；仍可手动重试`
+        : '手动查询 · 不会自动刷新接口';
+  if (globalThis.mobileApp) $('query-hint').hidden = !state.busy && wait === 0 && wafMin === 0;
   renderChannelPills();
   renderXiaochanFilters();
 }
@@ -619,19 +671,112 @@ function render() {
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
   renderList();
 }
+function syncPrefsFromState(prefs) {
+  if (prefsSynced || !prefs || typeof prefs !== 'object') return;
+  prefsSynced = true;
+  const migration = {};
+  let localTheme = '';
+  try { localTheme = globalThis.localStorage?.getItem?.('waimai-theme') || ''; } catch {}
+  if (prefs.theme === 'dark' || prefs.theme === 'light') {
+    if (prefs.theme === 'light' && localTheme === 'dark') {
+      applyTheme('dark');
+      migration.theme = 'dark';
+    } else {
+      applyTheme(prefs.theme);
+      try { globalThis.localStorage?.setItem?.('waimai-theme', prefs.theme); } catch {}
+    }
+  }
+  const serverFavs = Array.isArray(prefs.favorites) ? prefs.favorites.map(normFavoriteKey).filter(Boolean) : [];
+  if (serverFavs.length) {
+    memoryFavorites = new Set(serverFavs);
+    try { globalThis.localStorage?.setItem?.(FAVORITES_STORAGE_KEY, JSON.stringify([...memoryFavorites].slice(0, 300))); } catch {}
+  } else {
+    const localFavs = new Set();
+    try {
+      const raw = globalThis.localStorage?.getItem?.(FAVORITES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            const key = typeof item === 'string' ? normFavoriteKey(item) : normFavoriteKey(item?.key ?? item?.name);
+            if (key) localFavs.add(key);
+          }
+        }
+      }
+    } catch {}
+    memoryFavorites = localFavs;
+    if (localFavs.size) migration.favorites = [...localFavs].slice(0, 300);
+  }
+  const serverSearches = Array.isArray(prefs.savedSearches)
+    ? prefs.savedSearches.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim()).slice(0, 16)
+    : [];
+  if (serverSearches.length) {
+    memorySavedSearches = serverSearches;
+    try { globalThis.localStorage?.setItem?.(SAVED_SEARCHES_KEY, JSON.stringify(serverSearches)); } catch {}
+  } else {
+    let localSearches = [];
+    try {
+      const raw = globalThis.localStorage?.getItem?.(SAVED_SEARCHES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) localSearches = parsed.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim()).slice(0, 16);
+    } catch {}
+    memorySavedSearches = localSearches;
+    if (localSearches.length) migration.savedSearches = localSearches;
+  }
+  renderSavedSearches();
+  const radiusEl = $('search-radius');
+  const serverRadius = Number(prefs.searchRadiusMeters || 0);
+  if (radiusEl && [0, 3000, 5000, 10000].includes(serverRadius)) {
+    let localRadius = 0;
+    try { localRadius = Number(globalThis.localStorage?.getItem?.(SEARCH_RADIUS_KEY) || 0); } catch {}
+    if (serverRadius === 0 && [3000, 5000, 10000].includes(localRadius)) {
+      radiusEl.value = String(localRadius);
+      migration.searchRadiusMeters = localRadius;
+    } else {
+      radiusEl.value = String(serverRadius);
+      try { globalThis.localStorage?.setItem?.(SEARCH_RADIUS_KEY, String(serverRadius)); } catch {}
+    }
+  }
+  renderXiaochanFilters();
+  if (Object.keys(migration).length) persistUiPrefsPatch(migration);
+}
 async function refresh() {
-  try { state = await api('/api/state'); $('retry-connect').hidden=true; if(!connected){message('');connected=true;} if (localError) { message(globalThis.mobileApp ? '手机本地数据已恢复' : '本地服务已恢复'); localError = ''; } render(); if (state.busy) poll(); }
+  try { state = await api('/api/state'); $('retry-connect').hidden=true; if(!connected){message('');connected=true;} if (localError) { message(globalThis.mobileApp ? '手机本地数据已恢复' : '本地服务已恢复'); localError = ''; } syncPrefsFromState(state?.prefs); render(); if (state.busy) poll(); }
   catch (e) { localError = e.message; $('retry-connect').hidden=false; message(globalThis.mobileApp ? '手机本地存储暂不可用，请稍后重试。' : '服务暂未连接，可能正在唤醒。请稍后点击重试；本地使用时请确认启动窗口仍在运行。', true); }
 }
 globalThis.mobileAppRefresh = refresh;
 async function poll() {
   if (polling) return; polling = true;
+  globalThis.mobileApp?.setKeepScreenOn?.(true);
   try {
-    while (state?.busy) { await new Promise(r => setTimeout(r, 800)); state = await api('/api/state'); if (state.busy) renderQueryControls(); else render(); }
+    while (state?.busy) {
+      await new Promise(r => setTimeout(r, 800));
+      let status = null;
+      try { status = await api('/api/status'); } catch { status = null; }
+      if (status && typeof status.busy === 'boolean') {
+        state = {
+          ...state,
+          busy: status.busy,
+          progress: status.progress ?? state.progress,
+          nextAllowedAt: status.nextAllowedAt ?? state.nextAllowedAt,
+          ...(status.waimaiCooldown !== undefined ? { waimaiCooldown: status.waimaiCooldown } : {}),
+          ...(status.xiaochanWaf !== undefined ? { xiaochanWaf: status.xiaochanWaf } : {}),
+        };
+        if (state.busy) {
+          renderQueryControls();
+        } else {
+          state = await api('/api/state');
+          render();
+        }
+      } else {
+        state = await api('/api/state');
+        if (state.busy) renderQueryControls(); else render();
+      }
+    }
     // 具体原因已显示在结果提醒中，不再叠加第二条通用报错。
     message(state.attempt?.errors?.length || state.attempt?.persistenceError ? '' : '查询完成，结果已保存在本机。');
   } catch { message(globalThis.mobileApp ? '查询状态读取失败，请稍后刷新查看；请保持应用在前台。' : '服务连接中断；查询可能仍在运行。刷新页面可恢复查看。', true); }
-  finally { polling = false; }
+  finally { polling = false; globalThis.mobileApp?.setKeepScreenOn?.(false); }
 }
 $('edit-location').addEventListener('click', () => {
   $('location-form').hidden = !$('location-form').hidden;
@@ -687,8 +832,9 @@ if ($('clear-waimai-token')) {
 $('query').onclick = async () => {
   $('query').disabled = true; demo = null; message('');
   const searchRadiusMeters = Number($('search-radius')?.value || 0);
+  globalThis.mobileApp?.setKeepScreenOn?.(true);
   try { state = await api('/api/query', { pages:Number($('pages').value), locationKey:state.locationKey, xiaochanFilters:currentXiaochanFilters(), ...(searchRadiusMeters > 0 ? { searchRadiusMeters } : {}) }); render(); poll(); }
-  catch(e) { message(e.message, true); await refresh(); }
+  catch(e) { globalThis.mobileApp?.setKeepScreenOn?.(false); message(e.message, true); await refresh(); }
 };
 if ($('stop-query')) {
   $('stop-query').onclick = async () => {
@@ -699,14 +845,23 @@ if ($('stop-query')) {
   };
 }
 function loadSavedSearches() {
+  if (Array.isArray(memorySavedSearches)) return memorySavedSearches.slice(0, 16);
   try {
     const raw = globalThis.localStorage?.getItem?.(SAVED_SEARCHES_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(s => typeof s === 'string' && s.trim()).slice(0, 16) : [];
-  } catch { return []; }
+    const list = Array.isArray(parsed) ? parsed.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim()).slice(0, 16) : [];
+    memorySavedSearches = list;
+    return list.slice(0, 16);
+  } catch {
+    memorySavedSearches = [];
+    return [];
+  }
 }
 function persistSavedSearches(list) {
-  try { globalThis.localStorage?.setItem?.(SAVED_SEARCHES_KEY, JSON.stringify(list.slice(0, 16))); } catch {}
+  const next = Array.isArray(list) ? list.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim()).slice(0, 16) : [];
+  memorySavedSearches = next;
+  try { globalThis.localStorage?.setItem?.(SAVED_SEARCHES_KEY, JSON.stringify(next)); } catch {}
+  typeof persistUiPrefsPatch === 'function' && persistUiPrefsPatch({ savedSearches: next });
 }
 function renderSavedSearches() {
   const box = $('saved-searches'), listEl = $('saved-search-list');
@@ -754,7 +909,9 @@ if ($('search-radius')) {
     if (savedRadius && ['0', '3000', '5000', '10000'].includes(savedRadius)) $('search-radius').value = savedRadius;
   } catch {}
   $('search-radius').addEventListener('change', () => {
-    try { globalThis.localStorage?.setItem?.(SEARCH_RADIUS_KEY, $('search-radius').value); } catch {}
+    const val = Number($('search-radius').value || 0);
+    try { globalThis.localStorage?.setItem?.(SEARCH_RADIUS_KEY, String(val)); } catch {}
+    typeof persistUiPrefsPatch === 'function' && persistUiPrefsPatch({ searchRadiusMeters: val });
     renderXiaochanFilters();
   });
 }
@@ -796,15 +953,29 @@ $('demo').onclick = async () => {
   } catch(e) { message(e.message, true); }
 };
 $('leave-demo').onclick = () => { demo = null; $('search').value = ''; render(); };
-$('search').addEventListener('input', renderList);
+let searchDebounceTimer = null;
+function currentTabRawCount() {
+  const report = demo || state?.report;
+  if (!report) return 0;
+  if (tab === 'overlap') return (report.matches?.length ?? 0) + (report.candidates?.length ?? 0);
+  return (tab === 'full' ? report.fullStores?.length : report.ratioStores?.length) ?? 0;
+}
+$('search').addEventListener('input', () => {
+  if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
+  if (currentTabRawCount() < 80) {
+    renderList();
+  } else {
+    searchDebounceTimer = setTimeout(() => { searchDebounceTimer = null; renderList(); }, 120);
+  }
+});
 if ($('only-available')) $('only-available').addEventListener('change', renderList);
 if ($('hide-sold-out')) $('hide-sold-out').addEventListener('change', renderList);
 if ($('only-no-review')) $('only-no-review').addEventListener('change', renderList);
 if ($('only-profit')) $('only-profit').addEventListener('change', renderList);
 if ($('only-favorites')) $('only-favorites').addEventListener('change', renderList);
 if ($('sort-mode')) $('sort-mode').addEventListener('change', renderList);
-document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { tab = button.dataset.tab; $('search').value = ''; render(); });
-setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && (state.nextAllowedAt > Date.now() - 1500 || state.waimaiCooldown?.nextAllowedAt > Date.now() - 1500)) renderQueryControls(); }, 250);
+document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { tab = button.dataset.tab; render(); });
+setInterval(() => { if (!state) return; renderLocationControls(); if (!state.busy && (state.nextAllowedAt > Date.now() - 1500 || state.waimaiCooldown?.nextAllowedAt > Date.now() - 1500 || state.xiaochanWaf?.cooldownUntil > Date.now() - 1500)) renderQueryControls(); }, 250);
 refresh();
 
 function calculatorMarkup(match,index){
@@ -965,20 +1136,40 @@ function renderRecentLocations() {
  }
 }
 
+let boundScrollRoot = null;
+function getScrollContainer() {
+ if (boundScrollRoot && typeof boundScrollRoot.scrollTop === 'number') return boundScrollRoot;
+ const found = typeof document?.querySelector === 'function' ? document.querySelector('.dw-scroll-root') : null;
+ if (found && typeof found.scrollTop === 'number') return found;
+ return null;
+}
 function updateBackToTop() {
  const btn = $('back-to-top');
  if (!btn) return;
- const top = typeof globalThis.scrollY === 'number' ? globalThis.scrollY : (document.documentElement?.scrollTop ?? 0);
+ const container = getScrollContainer();
+ const top = container ? container.scrollTop : (typeof globalThis.scrollY === 'number' ? globalThis.scrollY : (document.documentElement?.scrollTop ?? 0));
  btn.hidden = top < 360;
 }
+globalThis.__bindScrollRoot = el => {
+ if (!el || el === boundScrollRoot) return;
+ boundScrollRoot = el;
+ el.addEventListener?.('scroll', updateBackToTop, { passive: true });
+ updateBackToTop();
+};
 if ($('back-to-top')) {
  $('back-to-top').onclick = () => {
-  if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo({ top: 0, behavior: 'smooth' });
+  const container = getScrollContainer();
+  if (container && typeof container.scrollTo === 'function') container.scrollTo({ top: 0, behavior: 'smooth' });
+  else if (container) container.scrollTop = 0;
+  else if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo({ top: 0, behavior: 'smooth' });
  };
 }
 if (typeof globalThis.addEventListener === 'function') {
  globalThis.addEventListener('scroll', updateBackToTop, { passive: true });
- updateBackToTop();
+ globalThis.addEventListener('dw-scroll-root-ready', () => { const r = getScrollContainer(); if (r) globalThis.__bindScrollRoot(r); });
+ const initialRoot = getScrollContainer();
+ if (initialRoot) globalThis.__bindScrollRoot(initialRoot);
+ else updateBackToTop();
 }
 if (typeof document?.addEventListener === 'function') {
  document.addEventListener('visibilitychange', () => {
@@ -1035,6 +1226,18 @@ $('result-list')?.addEventListener('click', async event => {
    });
   } catch (e) {
    message(e?.message || '未能拉起小蚕 App，请手动打开小蚕搜索店名。', true);
+  }
+  return;
+ }
+ const wechatButton = typeof target?.closest === 'function' ? target.closest('.open-wechat') : (target?.dataset?.openWechatName ? target : null);
+ if (wechatButton?.dataset?.openWechatName) {
+  if (!globalThis.mobileApp?.openWechat) return;
+  try {
+   await globalThis.mobileApp.openWechat({
+    name: wechatButton.dataset.openWechatName,
+   });
+  } catch (e) {
+   message(e?.message || '未能拉起微信，请手动打开微信搜索店名。', true);
   }
   return;
  }

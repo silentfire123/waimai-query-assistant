@@ -83,7 +83,7 @@ function resolveRowDistance(rawDistance, itemPoint, queryOrigin, pointOffsetMete
   }
   const parsed = parseDistanceMeters(rawDistance);
   if (parsed == null) return null;
-  return pointOffsetMeters > 0 ? Math.round(parsed + pointOffsetMeters) : parsed;
+  return pointOffsetMeters > 0 ? Math.round(Math.hypot(parsed, pointOffsetMeters)) : parsed;
 }
 export function normalizeXiaochanFilters(input, { strict = false } = {}) {
   if (input == null) return { onlyGrabbableNow: false, subCategories: [] };
@@ -113,8 +113,67 @@ export function normalizeXiaochanFilters(input, { strict = false } = {}) {
   }
   return { onlyGrabbableNow, subCategories };
 }
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms, signal) => new Promise(resolve => {
+  if (signal?.aborted) return resolve();
+  const done = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener?.('abort', done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  signal?.addEventListener?.('abort', done, { once: true });
+});
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\s·・、，,。._/\\|—-]+/g, '');
+export function normalizeUiPrefs(input, { partial = false } = {}) {
+  const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const out = {};
+  if (!partial || Object.hasOwn(src, 'theme')) {
+    if (src.theme === 'dark' || src.theme === 'light') out.theme = src.theme;
+    else if (!partial) out.theme = 'light';
+  }
+  if (!partial || Object.hasOwn(src, 'favorites')) {
+    if (Array.isArray(src.favorites)) {
+      const seen = new Set();
+      const list = [];
+      for (const item of src.favorites) {
+        if (typeof item !== 'string') continue;
+        const key = normalize(item);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        list.push(key);
+        if (list.length >= 300) break;
+      }
+      out.favorites = list;
+    } else if (!partial) {
+      out.favorites = [];
+    }
+  }
+  if (!partial || Object.hasOwn(src, 'savedSearches')) {
+    if (Array.isArray(src.savedSearches)) {
+      const seen = new Set();
+      const list = [];
+      for (const item of src.savedSearches) {
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim();
+        if (!trimmed || trimmed.length > 80 || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        list.push(trimmed);
+        if (list.length >= 16) break;
+      }
+      out.savedSearches = list;
+    } else if (!partial) {
+      out.savedSearches = [];
+    }
+  }
+  if (!partial || Object.hasOwn(src, 'searchRadiusMeters')) {
+    if (!partial) {
+      out.searchRadiusMeters = normalizeSearchRadius(src.searchRadiusMeters);
+    } else {
+      try { out.searchRadiusMeters = normalizeSearchRadius(src.searchRadiusMeters, { strict: true }); } catch { /* ignore invalid value in partial mode */ }
+    }
+  }
+  return out;
+}
 const number = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
 const id = value => typeof value === 'string' ? value.trim() && value.trim() !== '0' ? value.trim() : null : Number.isSafeInteger(value) && value > 0 ? String(value) : null;
 // 金额只接受明确的数值或非空数字字符串；布尔值、对象不能被隐式转换为返现。
@@ -221,11 +280,22 @@ function storeKeys(rows) {
   const { root } = build(ignored);
   return row => { const tokens = identityTokens(row).filter(t => !ignored.has(t)); return tokens.length ? root(tokens[0]) : `name:${row.source}:${normalize(row.name)}`; };
 }
+function countUniqueStores(rows) {
+  if (!rows.length) return 0;
+  const keyOf = storeKeys(rows);
+  const keys = new Set();
+  for (const row of rows) keys.add(keyOf(row));
+  return keys.size;
+}
 function groupStores(rows, keyOf = storeKeys(rows)) {
   const stores = new Map();
+  const seenActivities = new Map();
   for (const row of rows) {
     const key = keyOf(row);
-    if (!stores.has(key)) stores.set(key, { name: row.name, meituanPoiId: id(row.meituanPoiId), distanceMeters: row.distanceMeters ?? null, address: cleanAddress(row.address), activities: [] });
+    if (!stores.has(key)) {
+      stores.set(key, { name: row.name, meituanPoiId: id(row.meituanPoiId), distanceMeters: row.distanceMeters ?? null, address: cleanAddress(row.address), activities: [] });
+      seenActivities.set(key, new Set());
+    }
     const store = stores.get(key);
     store.meituanPoiId ??= id(row.meituanPoiId);
     if (Number.isFinite(row.distanceMeters) && (store.distanceMeters == null || row.distanceMeters < store.distanceMeters)) {
@@ -235,7 +305,12 @@ function groupStores(rows, keyOf = storeKeys(rows)) {
       const addr = cleanAddress(row.address);
       if (addr) store.address = addr;
     }
-    if (!store.activities.some(a => JSON.stringify(a) === JSON.stringify(row))) store.activities.push(row);
+    const rowSig = JSON.stringify(row);
+    const seen = seenActivities.get(key);
+    if (!seen.has(rowSig)) {
+      seen.add(rowSig);
+      store.activities.push(row);
+    }
   }
   return [...stores.values()];
 }
@@ -249,7 +324,9 @@ export function compare(fullItems, ratioItems, channelActivities = {}, options =
   const fullRowsAll = [...fullRows(fullItems, { origin }), ...cleanExtra(channelActivities.full)];
   const ratioRowsAll = [...ratioRows(ratioItems, { origin }), ...cleanExtra(channelActivities.ratio)];
   const keyOf = storeKeys([...fullRowsAll, ...ratioRowsAll]);
-  const withinRadius = store => radiusMeters <= 0 || (Number.isFinite(store.distanceMeters) && store.distanceMeters <= radiusMeters);
+  const withinRadius = store => radiusMeters <= 0
+    || (Number.isFinite(store.distanceMeters) && store.distanceMeters <= radiusMeters)
+    || (store.distanceMeters == null && store.activities.length > 0 && store.activities.every(a => a.source !== 'xiaochan'));
   const fullStores = groupStores(fullRowsAll, keyOf).filter(withinRadius);
   const ratioStores = groupStores(ratioRowsAll, keyOf).filter(withinRadius);
   const matches = [], candidates = [];
@@ -339,7 +416,7 @@ async function call(service, method, body, city, auth, listKey = 'feed_items', s
   });
   const text = await response.text();
   if (!response.ok) {
-    const wafBlocked = response.status === 403 && /WAF|腾讯云WAF|Web应用防护服务/.test(text);
+    const wafBlocked = response.status === 403;
     const error = new Error(`HTTP ${response.status}${wafBlocked ? '：被上游 WAF 拦截；未获取到活动数据，已停止本轮网关请求' : '：上游请求失败'}`);
     error.code = wafBlocked ? 'UPSTREAM_WAF' : 'UPSTREAM_HTTP';
     error.httpStatus = response.status;
@@ -395,6 +472,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
     coverage.push(`本次小蚕满返已启用上游筛选：${activeFilterParts.join('；')}（仅作用于小蚕满返，不影响比例返、晓晓与歪麦）。`);
   }
   const seenPagesByKind = { full: new Set(), ratio: new Set() };
+  const accumulatedRowsByKind = { full: [], ratio: [] };
   let gatewayBlocked = false;
   let userStopped = false;
   for (let pointIndex = 0; pointIndex < points.length; pointIndex++) {
@@ -408,6 +486,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
       const pointMaxPages = pointIndex === 0 ? pages : Math.min(pages, kind === 'full' ? 4 : 2);
       let pagePvId = null, stopped = false, noProgressPages = 0;
       const seenPages = seenPagesByKind[kind];
+      const accumulatedRows = accumulatedRowsByKind[kind];
       const output = kind === 'full' ? full : ratio;
       const stats = pagination[kind];
       if (pointIndex === 0) stats.stopReason = 'page_limit';
@@ -443,7 +522,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
               if (!retryableInternalError) throw e;
               retryCount++;
               coverage.push(`ratio${pointTag} 第 ${page + 1} 次请求返回内部错误，等待后重试同一游标`);
-              await pause(1200);
+              await pause(1200, signal);
             }
           }
           if (userStopped) { stopped = true; break; }
@@ -473,8 +552,11 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
             seenPages.add(pageKey);
             stats.uniquePages++;
             output.push(...converted);
+            if (rows.length) {
+              accumulatedRows.push(...rows);
+              stats.stores = countUniqueStores(accumulatedRows);
+            }
           }
-          stats.stores = groupStores(kind === 'full' ? fullRows(output, { origin }) : ratioRows(output, { origin })).length;
           const next = id(kind === 'full' ? json.page_pv_id : json.pv_id);
           const pageStats = {
             request: stats.requests, durationMs: Date.now() - pageStarted, rawItems: items.length, classifiedItems: converted.length,
@@ -515,7 +597,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
           stopped = true;
           break;
         }
-        if (page < pointMaxPages - 1 && !signal?.aborted) await pause(800);
+        if (page < pointMaxPages - 1 && !signal?.aborted) await pause(800, signal);
       }
       if (!userStopped) stats.completedPoints++;
       if (pointIndex === 0) {
@@ -530,10 +612,10 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
         break;
       }
       if (userStopped) break;
-      if (kind === 'full' && !signal?.aborted) await pause(800);
+      if (kind === 'full' && !signal?.aborted) await pause(800, signal);
     }
     if (gatewayBlocked || userStopped) break;
-    if (pointIndex < points.length - 1 && !signal?.aborted) await pause(500);
+    if (pointIndex < points.length - 1 && !signal?.aborted) await pause(500, signal);
   }
   if (userStopped) {
     for (const stats of Object.values(pagination)) {
@@ -546,6 +628,8 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
     source: 'live', full, ratio, errors, coverage, pagination,
     searchRadiusMeters: radiusMeters,
     userStopped,
+    wafBlocked: Boolean(gatewayBlocked && (pagination.full.stopReason === 'waf' || pagination.ratio.stopReason === 'waf')),
+    xiaochanRequests: pagination.full.requests + pagination.ratio.requests,
     protocol: { fullMethod: FEED_METHOD, ratioMethod: RATIO_METHOD, version: VERSION, identityMode: auth.mode, fullFilters: filters, searchRadiusMeters: radiusMeters, plannedPoints: points.length },
   };
 }

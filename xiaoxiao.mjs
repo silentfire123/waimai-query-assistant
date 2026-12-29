@@ -14,7 +14,16 @@ const PAGE_SIZE = 20;
 const MAX_PAGES = 10;
 const PAGE_PAUSE_MS = 600;
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms, signal) => new Promise(resolve => {
+  if (signal?.aborted) return resolve();
+  const done = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener?.('abort', done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  signal?.addEventListener?.('abort', done, { once: true });
+});
 const num = v => (typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number.isFinite(Number(v)) ? Number(v) : null;
 const cleanId = v => typeof v === 'string' ? (v.trim() && v.trim() !== '0' ? v.trim() : null) : (Number.isSafeInteger(v) && v > 0 ? String(v) : null);
 const inventoryOf = v => { const n = num(v); return n != null && n >= 0 ? n : null; };
@@ -134,6 +143,7 @@ export async function queryXiaoxiao({
   pause = sleep,
   fetchFn = fetch,
   decrypt = aesCbcDecryptBase64,
+  signal,
 } = {}) {
   const plannedPages = Math.max(1, Math.min(MAX_PAGES, maxPages));
   const stats = {
@@ -160,6 +170,7 @@ export async function queryXiaoxiao({
 
   stats.stopReason = 'page_limit';
   for (let page = 1; page <= plannedPages; page++) {
+    if (signal?.aborted) { stats.stopReason = 'user_stopped'; break; }
     const pageStarted = Date.now();
     try {
       log(`晓晓优选：查询第 ${page} 页…`);
@@ -187,11 +198,16 @@ export async function queryXiaoxiao({
       };
       if (trimmedToken) reqHeaders['xx-token'] = trimmedToken;
 
+      const timeoutSignal = AbortSignal.timeout(15000);
+      const combinedSignal = signal
+        ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal)
+        : timeoutSignal;
+
       stats.requests++;
       const response = await fetchFn(`${BASE_URL}/client/index/task/list/v2?${params.toString()}`, {
         method: 'GET',
         headers: reqHeaders,
-        signal: AbortSignal.timeout(15000),
+        signal: combinedSignal,
       });
       const text = await response.text();
       if (!response.ok) {
@@ -293,8 +309,12 @@ export async function queryXiaoxiao({
 
       if (typeof decrypted.pagePvId === 'string' && decrypted.pagePvId) pagePvId = decrypted.pagePvId;
       if (typeof decrypted.requestId === 'string' && decrypted.requestId) requestId = decrypted.requestId;
-      if (page < plannedPages) await pause(PAGE_PAUSE_MS);
+      if (page < plannedPages && !signal?.aborted) await pause(PAGE_PAUSE_MS, signal);
     } catch (e) {
+      if (signal?.aborted || e?.name === 'AbortError') {
+        stats.stopReason = 'user_stopped';
+        break;
+      }
       errors.push({
         source: 'xiaoxiao',
         code: e.code || 'XX_UNAVAILABLE',

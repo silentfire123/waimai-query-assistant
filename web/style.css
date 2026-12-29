@@ -1051,6 +1051,10 @@ nav#tabs button[aria-pressed="true"] span {
   flex-wrap: wrap;
 }
 
+.filter-toggles-strip {
+  display: contents;
+}
+
 .filter-toggle {
   display: inline-flex;
   align-items: center;
@@ -1428,6 +1432,26 @@ label.search:focus-within {
 }
 
 .open-xiaochan:hover:not(:disabled) {
+  background: var(--success);
+  border-color: var(--success);
+  color: #ffffff;
+}
+
+.open-wechat {
+  flex-shrink: 0;
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 5px 10px;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.open-wechat:hover:not(:disabled) {
   background: var(--success);
   border-color: var(--success);
   color: #ffffff;

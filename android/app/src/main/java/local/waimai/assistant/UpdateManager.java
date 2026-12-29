@@ -25,7 +25,7 @@ final class UpdateManager {
  private static final AtomicBoolean downloading=new AtomicBoolean(false);
 
  interface Callback { void found(UpdateInfo info); void upToDate(String currentVersion); void failed(String message); }
- interface DownloadCallback { void completed(File apk); void failed(String message); }
+ interface DownloadCallback { void completed(File apk); void failed(String message); default void progress(int percent,long downloadedBytes,long totalBytes){} }
 
  static final class UpdateInfo {
   final String versionName,title,notes,downloadUrl,sha256,apkName;
@@ -62,7 +62,7 @@ final class UpdateManager {
    File target=new File(context.getCacheDir(),"waimai-update.apk");
    try{
     if(part.exists()&&!part.delete())throw new IOException("无法清理临时更新文件");
-    String digest=downloadFile(info.downloadUrl,part);
+    String digest=downloadFile(info.downloadUrl,part,callback);
     if(!info.sha256.equalsIgnoreCase(digest))throw new IOException("APK 校验失败");
     verifyApkSignature(context,part);
     if(target.exists()&&!target.delete())throw new IOException("无法替换旧更新文件");
@@ -103,6 +103,21 @@ final class UpdateManager {
  static File cachedApk(Context context){
   File file=new File(context.getCacheDir(),"waimai-update.apk");
   return file.isFile()&&file.length()>0?file:null;
+ }
+
+ @SuppressWarnings("deprecation")
+ static void cleanupStaleApk(Context context){
+  try{
+   if(downloading.get())return;
+   File apk=cachedApk(context);
+   if(apk==null)return;
+   PackageManager pm=context.getPackageManager();
+   PackageInfo current=pm.getPackageInfo(context.getPackageName(),0);
+   long currentCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
+   PackageInfo archive=pm.getPackageArchiveInfo(apk.getAbsolutePath(),0);
+   long archiveCode=archive==null?-1:(Build.VERSION.SDK_INT>=28?archive.getLongVersionCode():archive.versionCode);
+   if((archive==null||archiveCode<=currentCode)&&!downloading.get())apk.delete();
+  }catch(Exception ignored){}
  }
 
  static UpdateInfo buildUpdateInfo(String version,JSONObject manifest){
@@ -161,10 +176,11 @@ final class UpdateManager {
   return new String(data.toByteArray(),StandardCharsets.UTF_8);
  }
 
- private static String downloadFile(String url,File target)throws Exception{
-  HttpsURLConnection c=open(url,"GET","application/octet-stream");MessageDigest digest=MessageDigest.getInstance("SHA-256");long total=0;
+ private static String downloadFile(String url,File target,DownloadCallback callback)throws Exception{
+  HttpsURLConnection c=open(url,"GET","application/octet-stream");MessageDigest digest=MessageDigest.getInstance("SHA-256");long total=0,lastReported=0,contentLength=c.getContentLengthLong();
   try(InputStream in=c.getInputStream();OutputStream out=new BufferedOutputStream(new FileOutputStream(target))){
-   byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1){total+=n;if(total>MAX_APK)throw new IOException("APK 文件过大");digest.update(buffer,0,n);out.write(buffer,0,n);}out.flush();
+   byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1){total+=n;if(total>MAX_APK)throw new IOException("APK 文件过大");digest.update(buffer,0,n);out.write(buffer,0,n);if(callback!=null&&total-lastReported>=65536){lastReported=total;int percent=contentLength>0?(int)Math.min(100,total*100/contentLength):-1;callback.progress(percent,total,contentLength);}}out.flush();
+   if(callback!=null){int percent=contentLength>0?(int)Math.min(100,total*100/contentLength):-1;callback.progress(percent,total,contentLength);}
   }finally{c.disconnect();}
   return hex(digest.digest());
  }

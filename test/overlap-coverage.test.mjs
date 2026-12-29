@@ -67,9 +67,9 @@ test('小蚕选择10/20页分别生效，一类早停不消耗另一类上限',a
 });
 
 test('小蚕登录/HTTP403立即停止共享网关，跳过类别仍有计划/零请求统计',async t=>{
- for(const response of [()=>Response.json({status:{code:123,msg:'请先登录 SECRET'}}),()=>new Response('Forbidden',{status:403})]){
+ for(const [response,expectedReason] of [[()=>Response.json({status:{code:123,msg:'请先登录 SECRET'}}),'auth_required'],[()=>new Response('Forbidden',{status:403}),'waf']]){
   let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return response();});
-  const r=await queryLive(20,{location,pause:async()=>{},log:()=>{}});assert.equal(calls,1);assert.equal(r.pagination.full.stopReason,'auth_required');assert.equal(r.pagination.ratio.plannedPages,20);assert.equal(r.pagination.ratio.requests,0);assert.equal(r.pagination.ratio.stopReason,'auth_required');assert.ok(!JSON.stringify(r).includes('SECRET'));t.mock.restoreAll();
+  const r=await queryLive(20,{location,pause:async()=>{},log:()=>{}});assert.equal(calls,1);assert.equal(r.pagination.full.stopReason,expectedReason);assert.equal(r.pagination.ratio.plannedPages,20);assert.equal(r.pagination.ratio.requests,0);assert.equal(r.pagination.ratio.stopReason,expectedReason);assert.ok(!JSON.stringify(r).includes('SECRET'));t.mock.restoreAll();
  }
 });
 

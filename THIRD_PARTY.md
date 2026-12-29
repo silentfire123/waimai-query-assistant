@@ -1,5 +1,9 @@
 # 第三方参考
 
+## 2026-12-29 同行更新核对（HTTP 403 精确判封与软冷却思路）
+
+核对 `lyrric/xiaochan` `dev` 分支（`daad5acf26ff6c2d2d5b94a0bb658322a7e9654d`，2026-12-28 新增 `DirectQueryMonitor` / `DirectQueryNotice` 与 `XiaochanHttp.ForbiddenException`）、`lyrric/xiaocan-front` `dev`（仍为 `4d0e0f3`）与 `zhexuan666777888/xiaochan` `main`（仍为 `d13d701`）。本轮未见新的接口路径、请求头、签名或渠道变更；借鉴其「仅凭 HTTP 403 状态码直接判封，不强依赖中文报错正文」与「403 后 10 分钟冷却提示 + 请求数统计」的工程细节，落地到本项目的 `UPSTREAM_WAF` 判定与非阻塞 10 分钟 `xiaochanWaf` 软冷却提示（允许关闭 VPN 后立即手动重试）。未采用服务端后台轮询、SPT 推送或代理池重试。
+
 ## 2026-12-24 小蚕满返上游筛选参数实测与接入
 
 核对 `lyrric/xiaochan` `dev` 分支（`9169cdb`、`0783bb6`）与 `lyrric/xiaocan-front` `dev` 分支（`f4719e4`、`4d0e0f3`）。经本机匿名单变量 A/B 实测（2026-12-24 09:15 北京时间，HTTP 200 无 WAF）：`FusionService.GetFeedPromotions` 支持 `quick_filters:[1]`（语义为「此刻可抢」，即同时要求已到开抢时段且有余量，会过滤未到开抢时间及 `left_number` 缺失的条目）与 `store_sub_categories`（`4` 小吃、`10` 饮品、`3` 面包甜点），两者可叠加且两页分页无重叠。据此在桌面网页与 Android 查询设置中作为默认关闭的可选筛选接入，并明确标注仅作用于小蚕满返。未采用代理池重试、随机身份生成或切地址自动查询。

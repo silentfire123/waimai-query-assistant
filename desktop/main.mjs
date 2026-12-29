@@ -67,8 +67,17 @@ function scheduleSaveState() {
   }, 200);
 }
 
+const loginItemExePath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+
 function clampRect(rect, fallbackWidth, fallbackHeight) {
-  const work = screen.getPrimaryDisplay().workArea;
+  const work = (Number.isFinite(rect?.x) && Number.isFinite(rect?.y))
+    ? screen.getDisplayMatching({
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width || fallbackWidth),
+        height: Math.round(rect.height || fallbackHeight),
+      }).workArea
+    : screen.getPrimaryDisplay().workArea;
   const width = Math.max(MIN_WIDTH, Math.min(rect?.width || fallbackWidth, work.width));
   const height = Math.max(MIN_HEIGHT, Math.min(rect?.height || fallbackHeight, work.height));
   const rawX = Number.isFinite(rect?.x) ? rect.x : work.x + work.width - width - 20;
@@ -79,7 +88,9 @@ function clampRect(rect, fallbackWidth, fallbackHeight) {
 }
 
 function clampBallPos(pos) {
-  const work = screen.getPrimaryDisplay().workArea;
+  const work = (Number.isFinite(pos?.x) && Number.isFinite(pos?.y))
+    ? screen.getDisplayNearestPoint({ x: Math.round(pos.x), y: Math.round(pos.y) }).workArea
+    : screen.getPrimaryDisplay().workArea;
   const rawX = Number.isFinite(pos?.x) ? pos.x : work.x + work.width - BALL_SIZE - 24;
   const rawY = Number.isFinite(pos?.y) ? pos.y : work.y + work.height - BALL_SIZE - 40;
   const x = Math.max(work.x, Math.min(rawX, work.x + work.width - BALL_SIZE));
@@ -89,7 +100,7 @@ function clampBallPos(pos) {
 
 function getAutoLaunch() {
   try {
-    return Boolean(app.getLoginItemSettings().openAtLogin);
+    return Boolean(app.getLoginItemSettings({ path: loginItemExePath() }).openAtLogin);
   } catch {
     return false;
   }
@@ -221,7 +232,7 @@ function rebuildTrayMenu() {
       checked: st.autoLaunch,
       click: item => {
         try {
-          app.setLoginItemSettings({ openAtLogin: item.checked });
+          app.setLoginItemSettings({ openAtLogin: item.checked, path: loginItemExePath() });
         } catch { /* 非打包开发模式忽略 */ }
         broadcastState();
       },
@@ -323,7 +334,7 @@ ipcMain.handle('dw:set-pin-mode', (_e, mode) => { applyPinMode(mode); return pub
 ipcMain.handle('dw:toggle-collapse', (_e, collapsed) => { applyCollapse(collapsed); return publicState(); });
 ipcMain.handle('dw:minimize-tray', () => { mainWindow?.hide(); return publicState(); });
 ipcMain.handle('dw:set-auto-launch', (_e, enabled) => {
-  try { app.setLoginItemSettings({ openAtLogin: Boolean(enabled) }); } catch {}
+  try { app.setLoginItemSettings({ openAtLogin: Boolean(enabled), path: loginItemExePath() }); } catch {}
   broadcastState();
   return publicState();
 });

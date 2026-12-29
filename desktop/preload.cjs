@@ -36,11 +36,17 @@ function installDesktopChrome() {
     document.head.appendChild(link);
   }
 
-  // 把原有页面内容包进可独立滚动的容器，保证顶部拖动条始终固定。
+  // 把原有页面内容包进可独立滚动的容器，保证顶部拖动条始终固定；#back-to-top 保留在 body 下确保 fixed 固定。
+  const backToTop = document.getElementById('back-to-top');
   const scrollRoot = document.createElement('div');
   scrollRoot.className = 'dw-scroll-root';
   while (document.body.firstChild) {
-    scrollRoot.appendChild(document.body.firstChild);
+    const child = document.body.firstChild;
+    if (child === backToTop) {
+      document.body.removeChild(child);
+    } else {
+      scrollRoot.appendChild(child);
+    }
   }
 
   const bar = document.createElement('div');
@@ -101,6 +107,8 @@ function installDesktopChrome() {
   ball.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16l-1.5 11H5.5L4 9Z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/></svg><span>外卖</span>';
 
   document.body.append(bar, scrollRoot, ball);
+  if (backToTop) document.body.append(backToTop);
+  window.dispatchEvent(new Event('dw-scroll-root-ready'));
 
   let currentState = { opacity: 1, pinMode: 'normal', collapsed: false, autoLaunch: false };
 
