@@ -98,16 +98,8 @@ CLI 保留小蚕 1–10 页范围（默认 5），不与网页 / 桌面 / APK �
 
 </details>
 
-## 致谢与参考
-
-本项目前后端、Android 原生桥接壳及桌面小组件代码均为独立编写，但在各平台接口协议梳理与部分交互思路上参考并受益于以下公开项目，特此致谢：
-
-- [lyrric/xiaochan](https://github.com/lyrric/xiaochan) & [lyrric/xiaocan-front](https://github.com/lyrric/xiaocan-front) · [zhexuan666777888/xiaochan](https://github.com/zhexuan666777888/xiaochan) · [mistfern-labs/xiaocan-sentinel-dual](https://github.com/mistfern-labs/xiaocan-sentinel-dual) · [54tangyuan-creator/-xiaocan](https://github.com/54tangyuan-creator/-xiaocan) · [jichie/xiaocan-monitor](https://github.com/jichie/xiaocan-monitor)
-
-详细协议核对记录与边界说明见 [THIRD_PARTY.md](THIRD_PARTY.md)。
-
 ---
 
 本项目独立编写的源代码采用 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议开源：可自由使用、学习、修改与分发；若基于本项目修改并对外分发（含重打包 APK、桌面端或二次开发版本），须同步采用 GPLv3 并公开对应源码。
 
-[GPL-3.0](LICENSE) · [品牌资源](branding/) · [更新日志](CHANGELOG.md) · [安全策略](SECURITY.md)
+[GPL-3.0](LICENSE) · [品牌资源](branding/) · [第三方参考](THIRD_PARTY.md) · [更新日志](CHANGELOG.md) · [安全策略](SECURITY.md)
