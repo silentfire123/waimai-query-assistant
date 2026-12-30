@@ -55,7 +55,7 @@
 
 ## 4. 验证矩阵与本地证据
 
-所有路径相对实际应用根`D:/zcode-worker/waimai-assistant`；证据位于忽略目录，不进入Git。
+所有路径相对仓库根目录；证据位于忽略目录，不进入Git。
 
 | 场景 | 结果 | 工具直接产物 |
 | --- | --- | --- |
@@ -72,9 +72,9 @@
 | 两端控制台warn/error、UI机械检查 | 无告警 | 浏览器dev.logs各为空；`output/coverage-ui-detect-20261107.json`为`[]` |
 | 歪麦单变量两页 | 有限样本支持平台限定 | 上节脱敏摘要，不是四组合／距离／上游无名额覆盖证明 |
 | 真实距离优先、独占平台契约、上游隐藏库存0、真实长分页／四组合 | **未验证／未打通** | 缺可靠契约或授权安全环境，本轮不枚举参数 |
-| iQOO15安装、原生桥接／网络／位置／登录 | **未验证** | 无本轮真机／模拟器证据 |
+| Android 真机安装、原生桥接／网络／位置／登录 | **未验证** | 无本轮真机／模拟器证据 |
 
-本轮QA自建两个临时端口服务（合成数据，无真实上游）已停止，浏览器测试页已关闭并重置viewport。证据保留；系统临时目录`C:/Users/silentfire/AppData/Local/Temp/waimai-overlap-ui-3UUBdJ`仅有合成位置／状态，递归清理被执行策略拒绝，未改用其他方式强删。如需清理可由用户运行PowerShell：`Remove-Item -LiteralPath 'C:\Users\silentfire\AppData\Local\Temp\waimai-overlap-ui-3UUBdJ' -Recurse -Force`。临时只读参考源码与Java类也留在本机Temp，不是用户业务结果。
+本轮QA自建两个临时端口服务（合成数据，无真实上游）已停止，浏览器测试页已关闭并重置viewport。证据保留；系统临时目录 `<TEMP>/waimai-overlap-ui-<id>` 仅有合成位置／状态，递归清理被执行策略拒绝，未改用其他方式强删。临时只读参考源码与Java类也留在本机Temp，不是用户业务结果。
 
 ## 5. 初次实施阶段的交付边界（后续发布另记）
 

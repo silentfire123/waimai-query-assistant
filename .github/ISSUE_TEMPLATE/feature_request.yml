@@ -1,0 +1,38 @@
+name: 功能建议
+description: 提出新功能想法或交互体验改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 边界说明
+        本项目坚持**只读、手动按需查询**原则，不接受自动报名/抢单/下单、后台常驻定时轮询、绕过登录或风控代理池、微信自动提登等功能需求。
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 涉及平台
+      options:
+        - 全平台（手机 + 桌面 + 网页）
+        - Android 独立版 APK
+        - Windows 桌面小组件
+        - 本地网页版 / CLI
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与痛点
+      description: 这个建议希望解决什么实际问题？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案或效果
+      description: 描述你期望的交互方式或功能表现。
+    validations:
+      required: true

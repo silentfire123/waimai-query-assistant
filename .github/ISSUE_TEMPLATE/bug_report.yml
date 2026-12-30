@@ -1,0 +1,79 @@
+name: Bug 反馈
+description: 反馈使用中遇到的故障、接口失效或界面异常
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### ⚠️ 隐私与安全提醒（提交前必读）
+        **请切勿在 Issue 中粘贴个人 `xx-token`、歪麦 `token`、小蚕 ID、Cookie、手机号或真实家庭住址/精确经纬度！**
+        如需附带排查信息，请使用应用内自带的「导出脱敏诊断」。
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行平台
+      options:
+        - Android 独立版 APK
+        - Windows 桌面小组件（便携版 .exe / Electron）
+        - 本地网页版（Node.js）
+        - 命令行 CLI（poc.mjs）
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本号
+      description: 可在应用设置/标题栏或 Release 页面查看
+      placeholder: 例如：1.3.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: network
+    attributes:
+      label: 查询时是否开启了 VPN / 系统代理？
+      description: 小蚕上游 WAF 对部分代理/VPN 出口极易返回 HTTP 403
+      options:
+        - 未开启 VPN / 代理
+        - 已开启，但关闭后问题仍存在
+        - 已开启，尚未尝试关闭
+        - 不确定
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述你遇到了什么问题，以及原本期望的行为。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开应用并选择位置
+        2. 点击……
+        3. 出现报错/异常表现……
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断 / 报错信息（可选）
+      description: 可粘贴应用内导出的脱敏诊断 JSON 或控制台报错，请确认已去除任何个人凭证与精确地址。
+      render: text
+
+  - type: checkboxes
+    id: privacy_check
+    attributes:
+      label: 隐私自查
+      options:
+        - label: 我已确认提交内容和截图中不包含个人 token、Cookie、手机号或真实住址。
+          required: true

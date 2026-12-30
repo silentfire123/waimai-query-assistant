@@ -4,6 +4,24 @@
   "private": true,
   "type": "module",
   "description": "外卖查询助手：小蚕、晓晓优选与歪麦霸王餐三平台只读查询、跨平台叠加与净支出试算",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/silentfire123/waimai-query-assistant.git"
+  },
+  "homepage": "https://github.com/silentfire123/waimai-query-assistant#readme",
+  "bugs": {
+    "url": "https://github.com/silentfire123/waimai-query-assistant/issues"
+  },
+  "keywords": [
+    "waimai",
+    "meituan",
+    "xiaochan",
+    "rebate",
+    "electron",
+    "android",
+    "desktop-widget"
+  ],
   "engines": {
     "node": ">=22"
   },

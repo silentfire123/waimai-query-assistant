@@ -1,6 +1,6 @@
 # 接续开发入口
 
-当前范围以 [PRODUCT.md](PRODUCT.md) 为准（三平台聚合：小蚕 + 晓晓优选 + 歪麦 45 分钟防封硬冷却，支持安卓独立 APK、本地网页版与 Windows Electron 桌面小组件）。先读 [README.md](README.md)、[PRODUCT.md](PRODUCT.md) 和 [QA.md](QA.md)；旧单渠道过渡与更早多渠道历史记录见 [docs/history/README.md](docs/history/README.md)。
+当前范围以 [PRODUCT.md](PRODUCT.md) 为准（三平台聚合：小蚕 + 晓晓优选 + 歪麦 45 分钟防封硬冷却，支持安卓独立 APK、本地网页版与 Windows Electron 桌面小组件）。先读 [README.md](../../README.md)、[PRODUCT.md](PRODUCT.md) 和 [QA.md](QA.md)；旧单渠道过渡与更早多渠道历史记录见 [docs/history/README.md](../history/README.md)。
 
 ## 当前实现
 

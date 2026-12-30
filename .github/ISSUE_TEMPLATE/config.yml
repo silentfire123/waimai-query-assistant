@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🔒 安全漏洞私密上报
+    url: https://github.com/silentfire123/waimai-query-assistant/security/advisories/new
+    about: 发现安全漏洞或隐私泄露隐患？请通过 GitHub Security Advisories 私下提交，切勿公开披露。
+  - name: 📖 查看使用说明与常见问题
+    url: https://github.com/silentfire123/waimai-query-assistant#readme
+    about: 提交问题前，建议先查看 README 与已知限制（如 VPN 触发 403、歪麦 45 分钟冷却、老版本覆盖安装注意）。

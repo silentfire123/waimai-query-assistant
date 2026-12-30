@@ -105,7 +105,7 @@
 - [S8] [后端 README.md 第 6 行：关联前端链接](https://github.com/lyrric/xiaochan/blob/7e2db82ad6095701889255b8994b4823b5ddab05/README.md#L6-L6)。
 - [S9] [WmmtServiceImpl.java 71–98 行：先取回再按 storeType 过滤](https://github.com/lyrric/xiaochan/blob/7e2db82ad6095701889255b8994b4823b5ddab05/src/main/java/io/github/xiaocan/service/impl/WmmtServiceImpl.java#L71-L98)。
 - [S10] [StoreTypeEnum.java 23–31 行](https://github.com/lyrric/xiaochan/blob/7e2db82ad6095701889255b8994b4823b5ddab05/src/main/java/io/github/xiaocan/model/enums/StoreTypeEnum.java#L23-L31)。
-- [L1] 本地 `D:/zcode-worker/waimai-assistant/THIRD_PARTY.md:10–12`。
-- [L2] 本地 `D:/zcode-worker/waimai-assistant/waimai-client.node.mjs:21`。
-- [L3] 本地 `D:/zcode-worker/waimai-assistant/waimai.mjs:8–13`。
-- [L4] 本地 `D:/zcode-worker/waimai-assistant/web/index.html:15`；`D:/zcode-worker/waimai-assistant/web/app.js:33–37,156`。
+- [L1] 本地 `THIRD_PARTY.md:10–12`。
+- [L2] 本地 `waimai-client.node.mjs:21`。
+- [L3] 本地 `waimai.mjs:8–13`。
+- [L4] 本地 `web/index.html:15`；`web/app.js:33–37,156`。

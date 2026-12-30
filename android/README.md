@@ -1,6 +1,6 @@
-# 安卓独立版（自用测试版）
+# 安卓独立版
 
-当前版本为 **[1.3.2 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.2)**（`versionCode=21`）。在 1.3.1 基础上将小蚕比例返切换至免登录美团赏金列表接口 `SilkwormRcsService.MeituanShangjinGetPoiList`（修复旧接口 `GetMeiTuanPromotions` 上游 HTTP 401 失效），校准 `rebate_condition` 评价条件与多点扩搜无距离过滤，并更新 `NetworkPolicy` 白名单。已安装 1.0.7~1.3.1 可通过内置更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。沿用原测试签名，不要先卸载或清除应用数据。
+当前版本为 **[v1.3.2](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.2)**（`versionCode=21`）。在 1.3.1 基础上将小蚕比例返切换至免登录美团赏金列表接口 `SilkwormRcsService.MeituanShangjinGetPoiList`（修复旧接口 `GetMeiTuanPromotions` 上游 HTTP 401 失效），校准 `rebate_condition` 评价条件与多点扩搜无距离过滤，并更新 `NetworkPolicy` 白名单。已安装 1.0.7~1.3.1 可通过内置更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。为保障老用户无痛覆盖升级，发布包继续沿用原有签名，请勿先卸载或清除应用数据。
 
 目标：手机直接向美团外卖返现渠道查询；不需要电脑常驻或部署云服务器。**独立运行不是离线查询**，真实活动与地址搜索仍需联网。
 
@@ -42,10 +42,10 @@
 
 ```powershell
 .\scripts\build-android.ps1 `
-  -JavaHome 'D:\JetBrains\PyCharm 2025.3.3\jbr' `
-  -PlatformJar 'D:\DevCache\android\platforms-android-36\android-36\android.jar' `
-  -BuildTools 'D:\DevCache\android\build-tools-36.1.0\android-16' `
-  -SigningKey 'D:\DevCache\android\waimai-local-test.jks'
+  -JavaHome 'C:\path\to\jdk-21' `
+  -PlatformJar 'C:\path\to\android-sdk\platforms\android-36\android.jar' `
+  -BuildTools 'C:\path\to\android-sdk\build-tools\36.1.0' `
+  -SigningKey 'C:\path\to\your-signing-key.jks'
 ```
 
 脚本只删除本仓库 `android/build/` 生成目录；打包文件采用显式白名单，不包含 `data/`、`output/`、`.env`、真实位置、本人凭证、旧项目配置或 QA 桥接替身。自用测试密钥默认使用公开的 Android 测试密码，**不适合发行**；正式分发前必须换为安全保存的发行签名并完成验收。
@@ -87,8 +87,8 @@ npm run android:assets
 - 查询坐标保留系统当前 WGS84 定位转换后的 GCJ-02 坐标，不将搜索候选坐标冒充当前位置。仅接受 30 秒内、精度 100 米内的定位；行政区划候选必须在转换后的定位 500 米内，附近候选区划冲突则拒绝自动保存。城市还需与项目内置行政区划映射一致，避免矛盾城市写入后续查询。
 - 地址识别 30 秒超时；迟到的原生回调仅能完成其对应请求。匹配期间禁止启动查询，用户手动换位置后迟到匹配不能覆盖，落盘失败回滚原位置。
 - 系统地址服务、小蚕搜索及网络仍有可用性限制；失败时保留旧位置，提供搜索附近地址备选。未承诺所有手机或所有地点均能一键成功。
-- 验证：Node 全量 120/120 通过；Java/DEX 构建、APK 资源门禁及 v2/v3 签名校验通过。浏览器使用合成桥接验证定位成功自动保存/刷新恢复、远距离不匹配、拒绝授权、保存失败、搜索选点后保存；不是 Android 原生或 iQOO 真机证据。
-- 尚无已连接真机：iQOO 13 实际 GPS、系统 Geocoder 服务、真实搜索网络及覆盖安装后的端到端查询仍待验收。覆盖安装沿用原测试签名，versionCode=4、versionName=1.0.1；不要先卸载或清除数据。
+- 验证：Node 全量 120/120 通过；Java/DEX 构建、APK 资源门禁及 v2/v3 签名校验通过。浏览器使用合成桥接验证定位成功自动保存/刷新恢复、远距离不匹配、拒绝授权、保存失败、搜索选点后保存；不是 Android 原生或真机证据。
+- 尚无已连接真机：Android 真机实际 GPS、系统 Geocoder 服务、真实搜索网络及覆盖安装后的端到端查询仍待验收。覆盖安装沿用原测试签名，versionCode=4、versionName=1.0.1；不要先卸载或清除数据。
 - 证据在忽略目录：`data/android-location-tests-20261107.txt`、`data/android-location-build-20261107.txt`、`data/android-location-qa/`。
 
 ### 发布版本命名
@@ -109,10 +109,10 @@ npm run android:assets
 - 搜索失败保留已有候选；授权拒绝、空结果及保存失败均可重试，旧位置不会因失败被清空。输入框中的关键词不是已选地址。定位成功仍自动保存，不自动查询活动。
 - 黄色部分失败提示、绿色采集范围各自默认折叠，保留风险摘要；同次查询保留展开状态，新查询重新收起。查询完全失败和保存失败不折叠。
 - 已发布 GitHub 1.0.3 自用测试版：versionName=1.0.3、versionCode=6，附件含 APK 与 SHA256SUMS.txt；与 1.0.2 签名证书一致，可直接覆盖安装，不要卸载或清除数据。
-- 浏览器流程使用合成定位／网络桥接，不代表 iQOO 15 原生 GPS、Geocoder、真实上游查询或真机覆盖安装已验收。
+- 浏览器流程使用合成定位／网络桥接，不代表 Android 真机原生 GPS、Geocoder、真实上游查询或真机覆盖安装已验收。
 
 ## 历史：1.0.4 库存保留、四组合与有界分页（2026-11-07）
 
 - 小蚕两类各自默认20页、可选10；歪麦最多2页混合类别；0名额与未知名额均参与四种来源组合。可靠ID保持来源和分店边界，只有同名不确认为同店。
 - 150/150回归通过；最终APK v2/v3签名、资源和私有文件排除门禁通过，与1.0.3同证书，codeVersion=e6a55d80f659。
-- iQOO 15真机、原生桥接／位置／网络／覆盖安装数据保留尚未验收；距离优先仍未打通，不保证全量或返现叠加。
+- Android 真机原生桥接／位置／网络／覆盖安装数据保留尚未验收；距离优先仍未打通，不保证全量或返现叠加。

@@ -4,6 +4,16 @@
   "private": true,
   "type": "module",
   "description": "外卖查询助手 Windows 桌面小组件（支持透明贴桌面、置顶、迷你悬浮球与系统托盘）",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/silentfire123/waimai-query-assistant.git",
+    "directory": "desktop"
+  },
+  "homepage": "https://github.com/silentfire123/waimai-query-assistant#readme",
+  "bugs": {
+    "url": "https://github.com/silentfire123/waimai-query-assistant/issues"
+  },
   "main": "main.mjs",
   "scripts": {
     "icon": "node generate-icon.mjs",

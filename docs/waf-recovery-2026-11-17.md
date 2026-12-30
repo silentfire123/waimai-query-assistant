@@ -35,7 +35,7 @@ DNS观察到Mihomo Fake-IP，控制接口确认TUN启用、规则模式。观察
 - 1.0.5 / versionCode=8，codeVersion=`431f153ff402`。构建、DEX、对齐、v2/v3签名、最终APK资源和私有文件排除门禁通过。
 - 证书SHA256与1.0.4一致：`5ed8ea8bad085d6edcd61e23821ac97180606444abcb733a1645ccf058137e70`。同包名，可覆盖安装，不要先卸载或清除数据。
 - APK：`output/android/1.0.5/waimai-assistant-1.0.5.apk`。SHA256：`4d0eafd7bf02c7b70c28a4d129ff6d4a1d8ec745f7ec06735f78a6cea55655c1`；同目录有`SHA256SUMS.txt`。
-- 未在iQOO真机执行安装或查询，不能把桌面Java测试称为Android设备通过。20页上限、完整覆盖、真实叠加及到账均未由此次两页样本验证。
+- 未在 Android 真机执行安装或查询，不能把桌面Java测试称为Android设备通过。20页上限、完整覆盖、真实叠加及到账均未由此次两页样本验证。
 - 独立运行QA：8组场景及20个边界检查通过。实际CLI和手机公开API调用真实collectAll/core，只替换外部网络响应；已验证查询落盘、重启恢复、失败后保留旧报告。
 - 独立审查：规范、需求一致性、异常路径均0项新增发现；新回归能捕获旧固定Referer和误用统一feed的两项变异。最终153项测试再次通过。审查未独立复跑真实上游或物理手机。
 
