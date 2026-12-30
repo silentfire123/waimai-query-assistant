@@ -1,6 +1,6 @@
 # 安卓独立版
 
-当前版本为 **[v1.3.2](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.2)**（`versionCode=21`）。在 1.3.1 基础上将小蚕比例返切换至免登录美团赏金列表接口 `SilkwormRcsService.MeituanShangjinGetPoiList`（修复旧接口 `GetMeiTuanPromotions` 上游 HTTP 401 失效），校准 `rebate_condition` 评价条件与多点扩搜无距离过滤，并更新 `NetworkPolicy` 白名单。已安装 1.0.7~1.3.1 可通过内置更新升级（需可访问 GitHub 的网络），1.0.6 及更早版本需手动覆盖安装。为保障老用户无痛覆盖升级，发布包继续沿用原有签名，请勿先卸载或清除应用数据。
+当前版本为 **[v1.3.3](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.3)**（`versionCode=22`）。在 1.3.2 基础上升级安卓内置更新器为**GitCode 国内镜像优先 + GitHub 官方源自动兜底**（支持免 VPN 自动检查与下载、12 小时启动检查节流），并新增手机端**查询前 VPN 防呆确认弹窗**（支持本次打开不再提醒）。已安装 1.0.7~1.3.2 升至 1.3.3 时仍需可访问 GitHub 的网络或手动覆盖安装；安装 1.3.3 后日常免 VPN 即可自动更新。为保障老用户无痛覆盖升级，发布包继续沿用原有签名，请勿先卸载或清除应用数据。
 
 目标：手机直接向美团外卖返现渠道查询；不需要电脑常驻或部署云服务器。**独立运行不是离线查询**，真实活动与地址搜索仍需联网。
 
@@ -8,7 +8,7 @@
 
 ## 安装与首次使用
 
-发布附件包括 `waimai-assistant-1.3.2.apk`、`waimai-assistant-desktop-1.3.2-portable.exe`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.3.2/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
+发布附件包括 `waimai-assistant-1.3.3.apk`、`waimai-assistant-desktop-1.3.3-portable.exe`、`SHA256SUMS.txt` 和供 App 读取的 `update.json`。本地发布产物在 `output/android/1.3.3/`，构建输出为 `android/build/waimai-assistant-standalone-test.apk`；这些生成产物不提交 Git。后续打包和上传要求见 [更新发布指南](../docs/android-updater.md)。
 
 1. 将 APK 传到本人安卓手机，在文件管理器中打开；按系统提示仅为这次安装允许可信来源。不要关闭系统安全扫描。
 2. 要求 Android 8.0 / API 26 或更新版本，以及 Android System WebView / Chrome 105 或更新版本。APK 没有 CPU 架构限制，无原生 `.so`。
@@ -18,7 +18,7 @@
 6. 当前位置只在按钮触发时获取，需要系统定位授权和网络地址识别服务；匹配行政区划使用项目已有地址搜索能力，不需要配置高德 Key。若手机系统地址服务不可用或匹配距离过远，应用不会覆盖原位置，会提供附近地址搜索备选。
 7. 查询时保持应用前台，尽量不锁屏。**没有后台常驻服务**；返回桌面、关闭或被系统回收可能中断。重启会提示上次中断，保留此前已完成的结果，不自动续查。
 8. 诊断使用系统「另存为」保存 JSON；取消不会声称导出成功。诊断不包含地址、坐标、名单、凭证或原始响应。
-9. 带更新器的版本每次启动会检查 GitHub 最新 Release。发现更高版本时弹窗展示 Release 说明，按钮为「立即更新」和「暂不更新」。立即更新会下载 APK、校验 SHA-256，再打开 Android 系统安装器；安装仍需用户确认，不能静默覆盖。
+9. 带更新器的版本启动时按 12 小时节流在后台检查更新（优先 GitCode 国内镜像，失败自动回退 GitHub 官方 Release；设置页手动点「检查更新」不受节流限制）。发现更高版本时弹窗展示 Release 说明，按钮为「立即更新」和「暂不更新」。立即更新会优先从国内镜像下载 APK（失败回退 GitHub）、校验 SHA-256 与同签名证书，再打开 Android 系统安装器；安装仍需用户确认，不能静默覆盖。若开启 VPN，点击查询前会弹出确认提醒（支持本次打开不再提醒），避免全局代理误触小蚕 403 冷却。
 
 卸载 / 清除应用数据会删除位置、名单及凭证。自用测试签名不是应用商店发行签名；后续覆盖更新须沿用相同签名文件及包名 `local.waimai.assistant`。
 
@@ -29,7 +29,7 @@
 - `android/mobile/platform.android.mjs`：安卓桥接适配器；仅同步 MD5/UUID、配置摘要和原子存储，联网异步执行。
 - `android/mobile/api-engine.mjs`：相同前端调用约定的手机本地状态机，无 HTTP 服务、无 localhost 端口、无云端地址。
 - `MainActivity.java`：只允许 APK 自有虚拟 HTTPS 页面访问桥接，拦截外部导航；关闭文件访问、Cookie、第三方页面及明文 HTTP；启动时调用更新检查并调起系统安装器。
-- `UpdateManager.java` / `UpdateProvider.java`：读取 GitHub 最新 Release 的 `update.json`、APK 和发布说明，校验 SHA-256，并通过受限 `content://` URI 交给系统安装器。
+- `UpdateManager.java` / `UpdateProvider.java`：优先读取 GitCode `update-mirror` 国内镜像（失败自动回退 GitHub 最新 Release）的 `update.json`、APK 和发布说明，支持 12 小时启动检查节流，强制校验 SHA-256 与同签名证书，并通过受限 `content://` URI 交给系统安装器。
 - `NetworkPolicy.java`：限制到已有只读 HTTPS 路径、RPC 方法；禁重定向，有连接/读取时限及体积上限，不允许任意代理。
 - `PhoneStore.java`：位置/结果使用应用私有目录原子文件；本人凭证使用 Android Keystore AES-GCM 加密；禁备份及设备迁移。凭证不能抵御已 root / 被攻陷的手机。
 - `ProtocolCrypto.java`：仅保留小蚕请求签名所需的 MD5；退役的 AES/RSA 协议代码已移除。手机凭证独立使用 Keystore AES-GCM。

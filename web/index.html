@@ -43,5 +43,6 @@
 </section>
 <footer><p>名单重合 ≠ 返现可以叠加。计算仅为试算，不保证到账；原始活动条件仍以各平台小程序页面为准。</p><span>位置、令牌与结果仅保存在本机 · 不自动下单</span></footer>
 </main>
+<div id="vpn-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="vpn-confirm-title" hidden><div class="modal-card"><h3 id="vpn-confirm-title">检测到当前已开启 VPN</h3><p class="modal-body">若使用全局代理，查询小蚕接口极易触发 HTTP 403 拦截并进入 10 分钟冷却；若已配置规则分流（将 <code>gw.xiaocantech.com</code> 设为直连），可继续查询。</p><label class="modal-checkbox"><input id="vpn-confirm-skip" type="checkbox"><span>本次打开不再提醒</span></label><div class="modal-actions"><button type="button" id="vpn-confirm-cancel" class="secondary">取消（先去关 VPN）</button><button type="button" id="vpn-confirm-proceed" class="primary">已分流，继续查询</button></div></div></div>
 <button type="button" id="back-to-top" class="back-to-top" hidden aria-label="回到顶部" title="回到顶部"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg><span>顶部</span></button>
 </body></html>

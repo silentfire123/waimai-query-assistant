@@ -628,8 +628,7 @@ function render() {
   const attemptText = errors.map(formatAttemptError).join('；') + (attempt?.persistenceError ? '；' + attempt.persistenceError : '') + (keptHistory ? '。未覆盖上次结果，以下仍为历史名单。' : '');
   const fullAttemptDetail = [attemptText, attemptStats].filter(Boolean).join(' ');
   const isWafBlocked = !partialAttempt && (errors.some(e => e.code === 'UPSTREAM_WAF' || e.code === 'SKIPPED_UPSTREAM_WAF') || Object.values(attempt?.pagination || {}).some(s => s?.stopReason === 'waf'));
-  let liveVpn = false;
-  try { liveVpn = Boolean(globalThis.mobileApp?.isVpnActive?.()); } catch {}
+  const liveVpn = isLiveVpnActive();
   const recordedVpn = Boolean(attempt?.vpnActive);
   const primaryErrors = errors.filter(e => !String(e.code || '').startsWith('SKIPPED_'));
   let criticalSummary = '';
@@ -829,7 +828,47 @@ if ($('clear-waimai-token')) {
     catch (e) { message(e.message, true); }
   };
 }
+let vpnConfirmDismissedSession = false, vpnConfirmResolver = null;
+function isLiveVpnActive() {
+  try { return Boolean(globalThis.mobileApp?.isVpnActive?.()); } catch { return false; }
+}
+function closeVpnConfirmModal(proceed) {
+  const modal = $('vpn-confirm-modal');
+  if (modal) modal.hidden = true;
+  if (proceed && $('vpn-confirm-skip')?.checked) vpnConfirmDismissedSession = true;
+  const resolve = vpnConfirmResolver;
+  vpnConfirmResolver = null;
+  resolve?.(Boolean(proceed));
+}
+function confirmQueryUnderVpn() {
+  if (!isLiveVpnActive() || vpnConfirmDismissedSession) return Promise.resolve(true);
+  const modal = $('vpn-confirm-modal'), proceedBtn = $('vpn-confirm-proceed'), cancelBtn = $('vpn-confirm-cancel');
+  if (!modal || !proceedBtn || !cancelBtn) return Promise.resolve(true);
+  if (vpnConfirmResolver) return Promise.resolve(false);
+  if ($('vpn-confirm-skip')) $('vpn-confirm-skip').checked = false;
+  modal.hidden = false;
+  cancelBtn.focus?.();
+  return new Promise(resolve => { vpnConfirmResolver = resolve; });
+}
+if ($('vpn-confirm-modal')) {
+  $('vpn-confirm-modal').hidden = true;
+  $('vpn-confirm-modal').addEventListener('click', event => {
+    if (event?.target === $('vpn-confirm-modal')) closeVpnConfirmModal(false);
+  });
+}
+if ($('vpn-confirm-cancel')) $('vpn-confirm-cancel').onclick = () => closeVpnConfirmModal(false);
+if ($('vpn-confirm-proceed')) $('vpn-confirm-proceed').onclick = () => closeVpnConfirmModal(true);
+if (typeof document?.addEventListener === 'function') {
+  document.addEventListener('keydown', event => {
+    if (event?.key === 'Escape' && vpnConfirmResolver) closeVpnConfirmModal(false);
+  });
+}
 $('query').onclick = async () => {
+  if (!state || state.busy || locationOperation || !state.location) return;
+  if (isLiveVpnActive() && !vpnConfirmDismissedSession) {
+    const confirmed = await confirmQueryUnderVpn();
+    if (!confirmed || !state || state.busy || locationOperation || !state.location) return;
+  }
   $('query').disabled = true; demo = null; message('');
   const searchRadiusMeters = Number($('search-radius')?.value || 0);
   globalThis.mobileApp?.setKeepScreenOn?.(true);

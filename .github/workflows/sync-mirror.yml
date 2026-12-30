@@ -1,0 +1,203 @@
+name: sync-gitcode-mirror
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'GitHub Release tag to mirror (leave empty for latest stable release)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync-mirror:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+      GITCODE_REPO: ${{ vars.GITCODE_REPO || 'silentfire123/waimai-query-assistant' }}
+      MIRROR_BRANCH: update-mirror
+    steps:
+      - name: Check GitCode mirror configuration
+        id: check
+        shell: bash
+        run: |
+          if [ -z "${GITCODE_TOKEN:-}" ]; then
+            echo "::notice::GITCODE_TOKEN secret is not configured; skipping GitCode mirror sync."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve release metadata and download verified assets
+        if: steps.check.outputs.skip != 'true'
+        id: release
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG="${EVENT_TAG:-$INPUT_TAG}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')"
+          fi
+          echo "Syncing GitHub Release tag: $TAG"
+          mkdir -p mirror-stage
+          gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --dir mirror-stage --pattern 'update.json'
+          eval "$(node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("mirror-stage/update.json", "utf8"));
+            const version = String(m.versionName || "").trim().replace(/^[vV]/, "");
+            if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version)) throw new Error("Invalid versionName in update.json");
+            const code = Number(m.versionCode);
+            if (!Number.isInteger(code) || code < 1) throw new Error("Invalid versionCode in update.json");
+            const apkName = String(m.apkName || `waimai-assistant-${version}.apk`).trim();
+            if (apkName !== `waimai-assistant-${version}.apk`) throw new Error("Unexpected apkName: " + apkName);
+            const sha = String(m.sha256 || "").trim().toLowerCase().replace(/^sha256:/, "");
+            if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error("Invalid sha256 in update.json");
+            console.log(`VERSION=${JSON.stringify(version)}`);
+            console.log(`APK_NAME=${JSON.stringify(apkName)}`);
+            console.log(`EXPECTED_SHA=${JSON.stringify(sha)}`);
+          ')"
+          gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --dir mirror-stage --pattern "$APK_NAME"
+          gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --dir mirror-stage --pattern 'SHA256SUMS.txt' || true
+          ACTUAL_SHA="$(sha256sum "mirror-stage/${APK_NAME}" | awk '{print tolower($1)}')"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::SHA-256 mismatch for ${APK_NAME}: expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
+            exit 1
+          fi
+          echo "Verified ${APK_NAME} SHA-256: ${ACTUAL_SHA}"
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "apk_name=${APK_NAME}"
+            echo "sha256=${EXPECTED_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Push orphan update-mirror branch to GitCode
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          APK_NAME: ${{ steps.release.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          ASKPASS="$(mktemp)"
+          trap 'rm -f "$ASKPASS"' EXIT
+          chmod 700 "$ASKPASS"
+          cat > "$ASKPASS" <<'EOF'
+          #!/usr/bin/env sh
+          case "$1" in
+            *Username*) printf '%s\n' "oauth2" ;;
+            *) printf '%s\n' "${GITCODE_TOKEN}" ;;
+          esac
+          EOF
+
+          mkdir -p mirror-repo
+          cp "mirror-stage/update.json" "mirror-repo/update.json"
+          cp "mirror-stage/${APK_NAME}" "mirror-repo/${APK_NAME}"
+          if [ -f "mirror-stage/SHA256SUMS.txt" ]; then
+            cp "mirror-stage/SHA256SUMS.txt" "mirror-repo/SHA256SUMS.txt"
+          fi
+          cat > mirror-repo/README.md <<EOF
+          # Android Update Mirror (${VERSION})
+
+          Auto-synced from GitHub Release \`${TAG}\` of \`${GITHUB_REPOSITORY}\`.
+          Contains only the latest verified \`update.json\` and \`${APK_NAME}\` for domestic direct in-app update checks.
+          EOF
+
+          cd mirror-repo
+          git init -b "${MIRROR_BRANCH}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "mirror: sync Android update ${VERSION} (${TAG})"
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$ASKPASS" \
+            git push --force "https://gitcode.com/${GITCODE_REPO}.git" "HEAD:refs/heads/${MIRROR_BRANCH}"
+
+      - name: Best-effort sync GitCode Release and APK asset
+        if: steps.check.outputs.skip != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          APK_NAME: ${{ steps.release.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          BODY="$(node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("mirror-stage/update.json", "utf8"));
+            process.stdout.write(JSON.stringify({
+              tag_name: process.env.TAG,
+              name: m.title || ("版本 " + process.env.VERSION),
+              body: m.notes || ("Synced from GitHub Release " + process.env.TAG),
+              target_commitish: process.env.MIRROR_BRANCH
+            }));
+          ')"
+          RESP="$(curl -sS -w '\n%{http_code}' -X POST \
+            -H "Authorization: Bearer ${GITCODE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$BODY" \
+            "https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases")"
+          HTTP_CODE="$(printf '%s\n' "$RESP" | tail -n 1)"
+          JSON_BODY="$(printf '%s\n' "$RESP" | sed '$d')"
+          echo "Create GitCode Release HTTP ${HTTP_CODE}"
+          RELEASE_ID="$(printf '%s' "$JSON_BODY" | node -e '
+            let s = ""; process.stdin.on("data", d => s += d);
+            process.stdin.on("end", () => { try { const j = JSON.parse(s); if (j && j.id) process.stdout.write(String(j.id)); } catch {} });
+          ')"
+          if [ -z "$RELEASE_ID" ]; then
+            RELEASE_ID="$(curl -fsSL -H "Authorization: Bearer ${GITCODE_TOKEN}" \
+              "https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases?per_page=20" | node -e '
+                let s = ""; process.stdin.on("data", d => s += d);
+                process.stdin.on("end", () => {
+                  try {
+                    const arr = JSON.parse(s);
+                    const hit = Array.isArray(arr) && arr.find(r => r.tag_name === process.env.TAG);
+                    if (hit && hit.id) process.stdout.write(String(hit.id));
+                  } catch {}
+                });
+              ')"
+          fi
+          if [ -n "$RELEASE_ID" ]; then
+            for FILE in "update.json" "${APK_NAME}"; do
+              curl -fsSL -X POST \
+                -H "Authorization: Bearer ${GITCODE_TOKEN}" \
+                -F "file=@mirror-stage/${FILE}" \
+                "https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases/${RELEASE_ID}/attach_files" >/dev/null \
+                && echo "Uploaded ${FILE} to GitCode Release ${RELEASE_ID}" \
+                || echo "::warning::GitCode Release asset upload skipped for ${FILE}; update-mirror raw branch remains available."
+            done
+          else
+            echo "::warning::Could not resolve GitCode Release ID; update-mirror raw branch remains available."
+          fi
+
+      - name: Verify anonymous GitCode mirror access
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          EXPECTED_SHA: ${{ steps.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          sleep 2
+          URL="https://raw.gitcode.com/${GITCODE_REPO}/raw/${MIRROR_BRANCH}/update.json"
+          curl -fsSL --max-time 15 "$URL" -o mirrored-update.json
+          node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("mirrored-update.json", "utf8"));
+            const version = String(m.versionName || "").trim().replace(/^[vV]/, "");
+            const sha = String(m.sha256 || "").trim().toLowerCase().replace(/^sha256:/, "");
+            if (version !== process.env.VERSION || sha !== process.env.EXPECTED_SHA) {
+              throw new Error(`Mirror mismatch: got ${version}/${sha}`);
+            }
+            console.log(`PASS: anonymous GitCode mirror serves ${version} (${sha})`);
+          '

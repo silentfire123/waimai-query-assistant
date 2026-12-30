@@ -199,3 +199,65 @@ test('WAF 403 提示：查询时开着 VPN 但目前已关闭、以及桌面端�
  assert.equal(desktopPage.element('attempt-details').hidden,false);
  assert.equal(desktopPage.element('attempt-details').open,false);
 });
+
+test('查询前 VPN 防呆弹窗：开启 VPN 时拦截确认，取消不发请求，勾选本次打开不再提醒后同会话放行',async()=>{
+ const okData={source:'live',full:[],ratio:[],coverage:[],errors:[],channelActivities:{full:[{name:'合成饭店',meituanPoiId:'vpn-ok-1',source:'xiaochan',rebate:5,minPay:20}],ratio:[]}};
+ let vpnOn=true;
+ const p=await page({stored:{version:1,location:candidate},isVpnActive:()=>vpnOn,collect:async()=>okData});
+ assert.equal(p.element('vpn-confirm-modal').hidden,true,'初始弹窗应隐藏');
+
+ // 1. 开启 VPN 点击查询 -> 弹出确认框，尚未发请求
+ const firstClick=p.element('query').click();
+ assert.equal(p.element('vpn-confirm-modal').hidden,false,'开启 VPN 点查询应弹出确认框');
+ assert.equal(p.counts().queries,0,'确认前不得请求上游');
+ // 即使勾选了不再提醒但点取消，也不应吞掉下次提醒
+ p.element('vpn-confirm-skip').checked=true;
+ await p.element('vpn-confirm-cancel').click();
+ await firstClick;
+ assert.equal(p.element('vpn-confirm-modal').hidden,true);
+ assert.equal(p.counts().queries,0,'点取消后不得发请求');
+
+ // 2. 再次点击查询 -> 弹窗重新出现且复选框重置为未勾选；点继续查询（不勾选）放行本次
+ const secondClick=p.element('query').click();
+ assert.equal(p.element('vpn-confirm-modal').hidden,false,'取消后再次查询仍应弹出提醒');
+ assert.equal(p.element('vpn-confirm-skip').checked,false,'每次打开弹窗应重置不再提醒勾选');
+ await p.element('vpn-confirm-proceed').click();
+ await secondClick;
+ await p.flush();
+ await p.refresh();
+ assert.equal(p.counts().queries,1,'确认继续后应正常执行查询');
+
+ // 3. 冷却过后再次查询 -> 因未勾选不再提醒，仍应弹窗；此次勾选「本次打开不再提醒」并继续
+ await p.advance(10500);
+ const thirdClick=p.element('query').click();
+ assert.equal(p.element('vpn-confirm-modal').hidden,false);
+ p.element('vpn-confirm-skip').checked=true;
+ await p.element('vpn-confirm-proceed').click();
+ await thirdClick;
+ await p.flush();
+ await p.refresh();
+ assert.equal(p.counts().queries,2);
+
+ // 4. 同会话再查一次 -> 已记住本次打开不再提醒，直接查询不弹窗
+ await p.advance(10500);
+ await p.element('query').click();
+ assert.equal(p.element('vpn-confirm-modal').hidden,true,'勾选本次打开不再提醒后同会话不再弹窗');
+ await p.flush();
+ await p.refresh();
+ assert.equal(p.counts().queries,3);
+
+ // 5. 关闭 VPN 时直接查询不弹窗
+ const pOff=await page({stored:{version:1,location:candidate},isVpnActive:()=>false,collect:async()=>okData});
+ await pOff.element('query').click();
+ assert.equal(pOff.element('vpn-confirm-modal').hidden,true);
+ await pOff.flush();
+ assert.equal(pOff.counts().queries,1);
+
+ // 6. HTML 静态锚点确认
+ const html=await fs.readFile(new URL('../web/index.html',import.meta.url),'utf8');
+ assert.match(html,/id="vpn-confirm-modal"/);
+ assert.match(html,/id="vpn-confirm-skip"/);
+ assert.match(html,/本次打开不再提醒/);
+ assert.match(html,/id="vpn-confirm-cancel"/);
+ assert.match(html,/id="vpn-confirm-proceed"/);
+});
