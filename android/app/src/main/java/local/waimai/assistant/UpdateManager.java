@@ -21,8 +21,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class UpdateManager {
  static final String REPOSITORY="silentfire123/waimai-query-assistant";
  static final String GITCODE_REPOSITORY="silentfire123/waimai-query-assistant";
- static final String GITCODE_MIRROR_BRANCH="update-mirror";
- static final String MIRROR_MANIFEST="https://raw.gitcode.com/"+GITCODE_REPOSITORY+"/raw/"+GITCODE_MIRROR_BRANCH+"/update.json";
+ static final String GITCODE_LATEST_API="https://api.gitcode.com/api/v5/repos/"+GITCODE_REPOSITORY+"/releases/latest";
  static final String GITHUB_MANIFEST="https://github.com/"+REPOSITORY+"/releases/latest/download/update.json";
  static final long AUTO_CHECK_INTERVAL_MS=12L*60L*60L*1000L;
  private static final String PREFS_NAME="waimai_update_prefs";
@@ -55,12 +54,15 @@ final class UpdateManager {
 
  private UpdateManager(){}
 
- static String[] manifestUrls(){return new String[]{MIRROR_MANIFEST,GITHUB_MANIFEST};}
+ static String gitcodeReleaseAssetUrl(String version,String fileName){
+  return "https://gitcode.com/"+GITCODE_REPOSITORY+"/releases/download/"+version+"/"+fileName;
+ }
+
+ static String[] manifestSources(){return new String[]{GITCODE_LATEST_API,GITHUB_MANIFEST};}
 
  static String[] buildDownloadUrls(String version,String apkName){
   return new String[]{
-   "https://gitcode.com/"+GITCODE_REPOSITORY+"/releases/download/"+version+"/"+apkName,
-   "https://raw.gitcode.com/"+GITCODE_REPOSITORY+"/raw/"+GITCODE_MIRROR_BRANCH+"/"+apkName,
+   gitcodeReleaseAssetUrl(version,apkName),
    "https://github.com/"+REPOSITORY+"/releases/latest/download/"+apkName
   };
  }
@@ -90,9 +92,18 @@ final class UpdateManager {
    try{
     PackageInfo current=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
     long currentCode=Build.VERSION.SDK_INT>=28?current.getLongVersionCode():current.versionCode;
-    for(String manifestUrl:manifestUrls()){
+    for(int i=0;i<2;i++){
      try{
-      JSONObject manifest=getJson(manifestUrl,"application/json");
+      JSONObject manifest;
+      if(i==0){
+       JSONObject latest=getJson(GITCODE_LATEST_API,"application/json");
+       if(latest.optBoolean("prerelease",false))throw new IOException("国内镜像最新版本为预发布版");
+       String tag=normalizeVersion(latest.optString("tag_name","").trim());
+       if(tag==null)throw new IOException("国内镜像发布标签格式异常");
+       manifest=getJson(gitcodeReleaseAssetUrl(tag,"update.json"),"application/json");
+      }else{
+       manifest=getJson(GITHUB_MANIFEST,"application/json");
+      }
       String version=normalizeVersion(manifest.optString("versionName","").trim());
       long remoteCode=manifest.optLong("versionCode",-1);
       if(version==null||remoteCode<1)throw new IOException("远端更新清单格式异常，暂无法检查更新");
@@ -300,10 +311,10 @@ final class UpdateManager {
    if(host==null||path==null||path.contains(".."))return false;
    boolean github=host.equalsIgnoreCase("github.com")&&path.startsWith("/"+REPOSITORY+"/releases/")&&url.getQuery()==null;
    boolean githubCdn=host.equalsIgnoreCase("objects.githubusercontent.com")||host.equalsIgnoreCase("release-assets.githubusercontent.com")||host.equalsIgnoreCase("github-releases.githubusercontent.com");
+   boolean gitcodeApi=host.equalsIgnoreCase("api.gitcode.com")&&path.equals("/api/v5/repos/"+GITCODE_REPOSITORY+"/releases/latest")&&url.getQuery()==null;
    boolean gitcodeRelease=host.equalsIgnoreCase("gitcode.com")&&path.startsWith("/"+GITCODE_REPOSITORY+"/releases/download/")&&url.getQuery()==null;
-   boolean gitcodeRaw=host.equalsIgnoreCase("raw.gitcode.com")&&path.startsWith("/"+GITCODE_REPOSITORY+"/raw/"+GITCODE_MIRROR_BRANCH+"/")&&url.getQuery()==null;
    boolean gitcodeCdn=host.equalsIgnoreCase("file-cdn.gitcode.com")&&path.startsWith("/");
-   return github||githubCdn||gitcodeRelease||gitcodeRaw||gitcodeCdn;
+   return github||githubCdn||gitcodeApi||gitcodeRelease||gitcodeCdn;
   }catch(Exception e){return false;}
  }
 

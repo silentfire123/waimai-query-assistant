@@ -57,8 +57,8 @@ public class NativeSelfTest {
   check(UpdateManager.normalizeDigest("not-a-sha")==null,"normalizeDigest rejects invalid");
   check(UpdateManager.normalizeDigest(null)==null,"normalizeDigest rejects null");
 
-  String[] manifests=UpdateManager.manifestUrls();
-  check(manifests.length==2&&manifests[0].startsWith("https://raw.gitcode.com/")&&manifests[1].startsWith("https://github.com/"),"manifestUrls prioritizes domestic GitCode mirror before GitHub");
+  String[] manifests=UpdateManager.manifestSources();
+  check(manifests.length==2&&manifests[0].equals(UpdateManager.GITCODE_LATEST_API)&&manifests[1].equals(UpdateManager.GITHUB_MANIFEST),"manifestSources prioritizes domestic GitCode Release before GitHub");
 
   long twelveHours=12L*60L*60L*1000L;
   check(UpdateManager.AUTO_CHECK_INTERVAL_MS==twelveHours,"AUTO_CHECK_INTERVAL_MS is 12 hours");
@@ -69,22 +69,23 @@ public class NativeSelfTest {
 
   check(UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/waimai-assistant-1.1.0.apk"),"allowedDownloadUrl allows repo release");
   check(UpdateManager.allowedDownloadUrl("https://release-assets.githubusercontent.com/github-production-release-asset/1?sig=ok"),"allowedDownloadUrl allows release-assets CDN");
+  check(UpdateManager.allowedDownloadUrl(UpdateManager.GITCODE_LATEST_API),"allowedDownloadUrl allows GitCode latest release API");
   check(UpdateManager.allowedDownloadUrl("https://gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/releases/download/1.3.3/waimai-assistant-1.3.3.apk"),"allowedDownloadUrl allows GitCode release");
-  check(UpdateManager.allowedDownloadUrl("https://raw.gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/raw/update-mirror/update.json"),"allowedDownloadUrl allows GitCode raw update-mirror");
   check(UpdateManager.allowedDownloadUrl("https://file-cdn.gitcode.com/11523149/releases/id/waimai-assistant-1.3.3.apk?auth_key=abc"),"allowedDownloadUrl allows GitCode file-cdn");
   check(!UpdateManager.allowedDownloadUrl("https://github.com/other/repo/releases/latest/download/waimai-assistant-1.1.0.apk"),"allowedDownloadUrl rejects foreign repo");
   check(!UpdateManager.allowedDownloadUrl("https://gitcode.com/other/repo/releases/download/1.3.3/waimai-assistant-1.3.3.apk"),"allowedDownloadUrl rejects foreign GitCode repo");
+  check(!UpdateManager.allowedDownloadUrl("https://api.gitcode.com/api/v5/repos/other/repo/releases/latest"),"allowedDownloadUrl rejects foreign GitCode API");
+  check(!UpdateManager.allowedDownloadUrl("https://api.gitcode.com/api/v5/repos/"+UpdateManager.GITCODE_REPOSITORY+"/releases/latest?access_token=1"),"allowedDownloadUrl rejects query on GitCode API");
   check(!UpdateManager.allowedDownloadUrl("https://gitcode.com/login"),"allowedDownloadUrl rejects GitCode login redirect");
-  check(!UpdateManager.allowedDownloadUrl("https://raw.gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/raw/main/evil.apk"),"allowedDownloadUrl rejects non-mirror GitCode branch");
-  check(!UpdateManager.allowedDownloadUrl("https://raw.gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/raw/update-mirror/../main/update.json"),"allowedDownloadUrl rejects path traversal");
-  check(!UpdateManager.allowedDownloadUrl("https://raw.gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/raw/update-mirror/update.json?token=1"),"allowedDownloadUrl rejects query on raw.gitcode.com");
+  check(!UpdateManager.allowedDownloadUrl("https://raw.gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/raw/main/evil.apk"),"allowedDownloadUrl rejects raw.gitcode.com");
+  check(!UpdateManager.allowedDownloadUrl("https://gitcode.com/"+UpdateManager.GITCODE_REPOSITORY+"/releases/download/../evil.apk"),"allowedDownloadUrl rejects path traversal");
   check(!UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/raw/main/evil.apk"),"allowedDownloadUrl rejects non-release github path");
   check(!UpdateManager.allowedDownloadUrl("http://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/a.apk"),"allowedDownloadUrl rejects http");
   check(!UpdateManager.allowedDownloadUrl("https://github.com/"+UpdateManager.REPOSITORY+"/releases/latest/download/a.apk?x=1"),"allowedDownloadUrl rejects query on github.com");
 
   UpdateManager.UpdateInfo info=UpdateManager.buildUpdateInfo("1.1.0","waimai-assistant-1.1.0.apk","sha256:"+validSha,"1.1.0","三平台版");
   check(info!=null&&"1.1.0".equals(info.versionName)&&validSha.equals(info.sha256)&&info.downloadUrl.endsWith("/waimai-assistant-1.1.0.apk"),"buildUpdateInfo parses valid manifest");
-  check(info.downloadUrls.length==3&&info.downloadUrls[0].startsWith("https://gitcode.com/")&&info.downloadUrls[1].startsWith("https://raw.gitcode.com/")&&info.downloadUrls[2].startsWith("https://github.com/"),"buildUpdateInfo builds ordered dual-source fallback URLs");
+  check(info.downloadUrls.length==2&&info.downloadUrls[0].startsWith("https://gitcode.com/")&&info.downloadUrls[1].startsWith("https://github.com/"),"buildUpdateInfo builds ordered dual-source fallback URLs");
   check(UpdateManager.buildUpdateInfo("1.1.0","other.apk",validSha,"","")==null,"buildUpdateInfo rejects mismatched apkName");
   check(UpdateManager.buildUpdateInfo("1.1.0","waimai-assistant-1.1.0.apk","bad","","")==null,"buildUpdateInfo rejects invalid sha256");
 

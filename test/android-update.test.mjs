@@ -32,13 +32,12 @@ test('安卓更新入口：双源镜像优先、12小时节流、双按钮弹窗
  assert.match(activity,/vpn-confirm-modal/);
  assert.match(manifest,/REQUEST_INSTALL_PACKAGES/);
  assert.match(manifest,/android:name="\.UpdateProvider"/);
- assert.match(manager,/raw\.gitcode\.com/);
- assert.match(manager,/GITCODE_MIRROR_BRANCH="update-mirror"/);
+ assert.match(manager,/api\.gitcode\.com\/api\/v5\/repos\//);
  assert.match(manager,/file-cdn\.gitcode\.com/);
  assert.match(manager,/releases\/latest\/download\/update\.json/);
  assert.match(manager,/AUTO_CHECK_INTERVAL_MS=12L\*60L\*60L\*1000L/);
  assert.match(manager,/static boolean shouldAutoCheck\(long lastCheckedMs,long nowMs\)/);
- assert.match(manager,/static String\[\] manifestUrls\(\)\{return new String\[\]\{MIRROR_MANIFEST,GITHUB_MANIFEST\};\}/);
+ assert.match(manager,/static String\[\] manifestSources\(\)\{return new String\[\]\{GITCODE_LATEST_API,GITHUB_MANIFEST\};\}/);
  assert.match(manager,/versionCode/);
  assert.match(manager,/AtomicBoolean downloading/);
  assert.match(manager,/compareAndSet\(false,true\)/);
@@ -50,7 +49,7 @@ test('安卓更新入口：双源镜像优先、12小时节流、双按钮弹窗
  assert.match(manager,/APK 签名与当前安装版本不一致/);
  assert.match(manager,/path\.startsWith\("\/"\+REPOSITORY\+"\/releases\/"\)/);
  assert.match(manager,/path\.startsWith\("\/"\+GITCODE_REPOSITORY\+"\/releases\/download\/"\)/);
- assert.match(manager,/path\.startsWith\("\/"\+GITCODE_REPOSITORY\+"\/raw\/"\+GITCODE_MIRROR_BRANCH\+"\/"\)/);
+ assert.match(manager,/path\.equals\("\/api\/v5\/repos\/"\+GITCODE_REPOSITORY\+"\/releases\/latest"\)/);
  assert.match(manager,/release-assets\.githubusercontent\.com/);
  assert.match(manager,/text\/html/);
  assert.match(manager,/void upToDate\(String currentVersion\)/);
@@ -68,7 +67,7 @@ test('安卓更新入口：双源镜像优先、12小时节流、双按钮弹窗
  assert.match(upstream,/xx-token/);
  assert.match(upstream,/WM_TOKEN/);
  assert.match(syncWorkflow,/GITCODE_TOKEN/);
- assert.match(syncWorkflow,/update-mirror/);
+ assert.match(syncWorkflow,/upload_url/);
  assert.match(syncWorkflow,/sha256sum/);
- assert.match(syncWorkflow,/raw\.gitcode\.com/);
+ assert.match(syncWorkflow,/api\.gitcode\.com/);
 });

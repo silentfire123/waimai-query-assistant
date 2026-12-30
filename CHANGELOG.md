@@ -7,7 +7,7 @@
 ## [1.3.3] - 2026-12-30
 
 ### 新增与优化
-- **安卓双源免 VPN 自动更新**：内置更新器升级为 **GitCode 国内镜像优先 + GitHub 官方源自动兜底**，清单（`raw.gitcode.com/.../update-mirror/update.json`）与 APK（GitCode Release / `update-mirror` / GitHub Release 三级回退）均受严格域名白名单、SHA-256 哈希与同签名证书校验保护，日常不开 VPN 即可自动检查与下载更新。
+- **安卓双源免 VPN 自动更新**：内置更新器升级为 **GitCode 国内镜像优先 + GitHub 官方源自动兜底**，清单（`api.gitcode.com/.../releases/latest` → `gitcode.com/.../releases/download/<tag>/update.json`）与 APK（GitCode Release / GitHub Release 双源回退）均受严格域名白名单、SHA-256 哈希与同签名证书校验保护，日常不开 VPN 即可自动检查与下载更新。
 - **启动自动检查 12 小时节流**：启动静默检查成功后 12 小时内不再重复发请求（断网失败不写冷却）；设置页手动点「检查更新」仍不受节流限制、立即走双源实时检查。
 - **查询前 VPN 防呆弹窗**：手机端点击「查询重合商家」前若实时检测到开启 VPN，会先弹出确认框提示全局代理易触发小蚕 HTTP 403 并进入 10 分钟冷却，同时支持勾选「本次打开不再提醒」，兼顾规则分流用户与误开全局 VPN 场景。
 - **镜像自动同步流水线**：新增 `.github/workflows/sync-mirror.yml`，发布正式 GitHub Release 后自动校验 SHA-256 并同步到 GitCode 镜像仓库。

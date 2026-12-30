@@ -29,7 +29,7 @@
 - `android/mobile/platform.android.mjs`：安卓桥接适配器；仅同步 MD5/UUID、配置摘要和原子存储，联网异步执行。
 - `android/mobile/api-engine.mjs`：相同前端调用约定的手机本地状态机，无 HTTP 服务、无 localhost 端口、无云端地址。
 - `MainActivity.java`：只允许 APK 自有虚拟 HTTPS 页面访问桥接，拦截外部导航；关闭文件访问、Cookie、第三方页面及明文 HTTP；启动时调用更新检查并调起系统安装器。
-- `UpdateManager.java` / `UpdateProvider.java`：优先读取 GitCode `update-mirror` 国内镜像（失败自动回退 GitHub 最新 Release）的 `update.json`、APK 和发布说明，支持 12 小时启动检查节流，强制校验 SHA-256 与同签名证书，并通过受限 `content://` URI 交给系统安装器。
+- `UpdateManager.java` / `UpdateProvider.java`：优先读取 GitCode 最新 Release 附件（`api.gitcode.com/.../releases/latest` + `gitcode.com/.../releases/download/<tag>/...`，失败自动回退 GitHub 最新 Release）的 `update.json`、APK 和发布说明，支持 12 小时启动检查节流，强制校验 SHA-256 与同签名证书，并通过受限 `content://` URI 交给系统安装器。
 - `NetworkPolicy.java`：限制到已有只读 HTTPS 路径、RPC 方法；禁重定向，有连接/读取时限及体积上限，不允许任意代理。
 - `PhoneStore.java`：位置/结果使用应用私有目录原子文件；本人凭证使用 Android Keystore AES-GCM 加密；禁备份及设备迁移。凭证不能抵御已 root / 被攻陷的手机。
 - `ProtocolCrypto.java`：仅保留小蚕请求签名所需的 MD5；退役的 AES/RSA 协议代码已移除。手机凭证独立使用 Keystore AES-GCM。

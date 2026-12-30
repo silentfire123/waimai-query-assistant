@@ -80,7 +80,7 @@ jobs:
             echo "sha256=${EXPECTED_SHA}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Push orphan update-mirror branch to GitCode
+      - name: Push lightweight metadata branch to GitCode
         if: steps.check.outputs.skip != 'true'
         shell: bash
         env:
@@ -102,7 +102,6 @@ jobs:
 
           mkdir -p mirror-repo
           cp "mirror-stage/update.json" "mirror-repo/update.json"
-          cp "mirror-stage/${APK_NAME}" "mirror-repo/${APK_NAME}"
           if [ -f "mirror-stage/SHA256SUMS.txt" ]; then
             cp "mirror-stage/SHA256SUMS.txt" "mirror-repo/SHA256SUMS.txt"
           fi
@@ -110,7 +109,7 @@ jobs:
           # Android Update Mirror (${VERSION})
 
           Auto-synced from GitHub Release \`${TAG}\` of \`${GITHUB_REPOSITORY}\`.
-          Contains only the latest verified \`update.json\` and \`${APK_NAME}\` for domestic direct in-app update checks.
+          APK and update manifest are published as GitCode Release \`${TAG}\` attachments.
           EOF
 
           cd mirror-repo
@@ -118,13 +117,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "mirror: sync Android update ${VERSION} (${TAG})"
+          git commit -m "mirror: sync release metadata ${VERSION} (${TAG})"
           GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$ASKPASS" \
             git push --force "https://gitcode.com/${GITCODE_REPO}.git" "HEAD:refs/heads/${MIRROR_BRANCH}"
 
-      - name: Best-effort sync GitCode Release and APK asset
+      - name: Create or update GitCode Release and upload verified assets
         if: steps.check.outputs.skip != 'true'
-        continue-on-error: true
         shell: bash
         env:
           TAG: ${{ steps.release.outputs.tag }}
@@ -132,72 +130,140 @@ jobs:
           APK_NAME: ${{ steps.release.outputs.apk_name }}
         run: |
           set -euo pipefail
-          BODY="$(node -e '
-            const fs = require("node:fs");
-            const m = JSON.parse(fs.readFileSync("mirror-stage/update.json", "utf8"));
-            process.stdout.write(JSON.stringify({
-              tag_name: process.env.TAG,
-              name: m.title || ("版本 " + process.env.VERSION),
-              body: m.notes || ("Synced from GitHub Release " + process.env.TAG),
-              target_commitish: process.env.MIRROR_BRANCH
-            }));
-          ')"
-          RESP="$(curl -sS -w '\n%{http_code}' -X POST \
-            -H "Authorization: Bearer ${GITCODE_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d "$BODY" \
-            "https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases")"
-          HTTP_CODE="$(printf '%s\n' "$RESP" | tail -n 1)"
-          JSON_BODY="$(printf '%s\n' "$RESP" | sed '$d')"
-          echo "Create GitCode Release HTTP ${HTTP_CODE}"
-          RELEASE_ID="$(printf '%s' "$JSON_BODY" | node -e '
-            let s = ""; process.stdin.on("data", d => s += d);
-            process.stdin.on("end", () => { try { const j = JSON.parse(s); if (j && j.id) process.stdout.write(String(j.id)); } catch {} });
-          ')"
-          if [ -z "$RELEASE_ID" ]; then
-            RELEASE_ID="$(curl -fsSL -H "Authorization: Bearer ${GITCODE_TOKEN}" \
-              "https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases?per_page=20" | node -e '
-                let s = ""; process.stdin.on("data", d => s += d);
-                process.stdin.on("end", () => {
-                  try {
-                    const arr = JSON.parse(s);
-                    const hit = Array.isArray(arr) && arr.find(r => r.tag_name === process.env.TAG);
-                    if (hit && hit.id) process.stdout.write(String(hit.id));
-                  } catch {}
-                });
-              ')"
-          fi
-          if [ -n "$RELEASE_ID" ]; then
-            for FILE in "update.json" "${APK_NAME}"; do
-              curl -fsSL -X POST \
-                -H "Authorization: Bearer ${GITCODE_TOKEN}" \
-                -F "file=@mirror-stage/${FILE}" \
-                "https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases/${RELEASE_ID}/attach_files" >/dev/null \
-                && echo "Uploaded ${FILE} to GitCode Release ${RELEASE_ID}" \
-                || echo "::warning::GitCode Release asset upload skipped for ${FILE}; update-mirror raw branch remains available."
-            done
-          else
-            echo "::warning::Could not resolve GitCode Release ID; update-mirror raw branch remains available."
-          fi
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
 
-      - name: Verify anonymous GitCode mirror access
+          const token = process.env.GITCODE_TOKEN;
+          const repo = process.env.GITCODE_REPO;
+          const tag = process.env.TAG;
+          const version = process.env.VERSION;
+          const apkName = process.env.APK_NAME;
+          const branch = process.env.MIRROR_BRANCH;
+          const apiBase = `https://api.gitcode.com/api/v5/repos/${repo}`;
+          const manifest = JSON.parse(fs.readFileSync("mirror-stage/update.json", "utf8"));
+
+          async function api(method, endpoint, body) {
+            const sep = endpoint.includes("?") ? "&" : "?";
+            const url = `${apiBase}${endpoint}${sep}access_token=${encodeURIComponent(token)}`;
+            const res = await fetch(url, {
+              method,
+              headers: {
+                Authorization: `Bearer ${token}`,
+                ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+              },
+              ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+            });
+            const text = await res.text();
+            let json = null;
+            try { json = JSON.parse(text); } catch {}
+            return { status: res.status, ok: res.ok, text, json };
+          }
+
+          (async () => {
+            const releasePayload = {
+              tag_name: tag,
+              name: manifest.title || `版本 ${version}`,
+              body: manifest.notes || `Synced from GitHub Release ${tag}`,
+              target_commitish: branch,
+              release_status: "latest",
+            };
+
+            const existing = await api("GET", `/releases/tags/${encodeURIComponent(tag)}`);
+            if (existing.ok && existing.json && existing.json.tag_name) {
+              console.log(`GitCode Release ${tag} exists; updating metadata...`);
+              const patched = await api("PATCH", `/releases/${encodeURIComponent(tag)}`, {
+                name: releasePayload.name,
+                body: releasePayload.body,
+                release_status: "latest",
+              });
+              if (!patched.ok) {
+                throw new Error(`PATCH release failed (${patched.status}): ${patched.text}`);
+              }
+            } else {
+              console.log(`Creating GitCode Release ${tag}...`);
+              const created = await api("POST", `/releases`, releasePayload);
+              if (!created.ok) {
+                throw new Error(`POST release failed (${created.status}): ${created.text}`);
+              }
+            }
+
+            const filesToUpload = ["update.json", apkName];
+            if (fs.existsSync("mirror-stage/SHA256SUMS.txt")) filesToUpload.push("SHA256SUMS.txt");
+
+            // Remove existing attachments with matching names for idempotent re-sync
+            const current = await api("GET", `/releases/tags/${encodeURIComponent(tag)}`);
+            const currentAssets = Array.isArray(current.json?.assets) ? current.json.assets : [];
+            for (const asset of currentAssets) {
+              if (asset?.type === "attach" && asset?.id && filesToUpload.includes(asset.name)) {
+                console.log(`Removing previous attachment ${asset.name} (id=${asset.id})...`);
+                const del = await api("DELETE", `/releases/${encodeURIComponent(tag)}/attach_files/${asset.id}`);
+                if (!del.ok) console.warn(`Warning: failed to delete old attachment ${asset.name}: HTTP ${del.status}`);
+              }
+            }
+
+            for (const fileName of filesToUpload) {
+              const up = await api("GET", `/releases/${encodeURIComponent(tag)}/upload_url?file_name=${encodeURIComponent(fileName)}`);
+              if (!up.ok || !up.json?.url) {
+                throw new Error(`GET upload_url for ${fileName} failed (${up.status}): ${up.text}`);
+              }
+              const fileBytes = fs.readFileSync(path.join("mirror-stage", fileName));
+              const headers = { ...(up.json.headers || {}) };
+              const putRes = await fetch(up.json.url, {
+                method: "PUT",
+                headers,
+                body: fileBytes,
+              });
+              if (!putRes.ok) {
+                const errText = await putRes.text();
+                throw new Error(`PUT ${fileName} failed (${putRes.status}): ${errText}`);
+              }
+              console.log(`Uploaded Release asset ${fileName} (${fileBytes.length} bytes)`);
+            }
+          })().catch(err => {
+            console.error(err);
+            process.exit(1);
+          });
+          NODE
+
+      - name: Verify anonymous GitCode Release mirror access
         if: steps.check.outputs.skip != 'true'
         shell: bash
         env:
+          TAG: ${{ steps.release.outputs.tag }}
           VERSION: ${{ steps.release.outputs.version }}
+          APK_NAME: ${{ steps.release.outputs.apk_name }}
           EXPECTED_SHA: ${{ steps.release.outputs.sha256 }}
         run: |
           set -euo pipefail
-          sleep 2
-          URL="https://raw.gitcode.com/${GITCODE_REPO}/raw/${MIRROR_BRANCH}/update.json"
-          curl -fsSL --max-time 15 "$URL" -o mirrored-update.json
+          sleep 3
+          LATEST_URL="https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/releases/latest"
+          curl -fsSL --max-time 15 "$LATEST_URL" -o latest-release.json
+          node -e '
+            const fs = require("node:fs");
+            const r = JSON.parse(fs.readFileSync("latest-release.json", "utf8"));
+            if (String(r.tag_name || "").trim() !== process.env.TAG) {
+              throw new Error(`Latest tag mismatch: got ${r.tag_name}, expected ${process.env.TAG}`);
+            }
+            console.log(`PASS: anonymous releases/latest reports tag ${r.tag_name}`);
+          '
+          MANIFEST_URL="https://gitcode.com/${GITCODE_REPO}/releases/download/${TAG}/update.json"
+          curl -fsSL --max-time 20 "$MANIFEST_URL" -o mirrored-update.json
           node -e '
             const fs = require("node:fs");
             const m = JSON.parse(fs.readFileSync("mirrored-update.json", "utf8"));
             const version = String(m.versionName || "").trim().replace(/^[vV]/, "");
             const sha = String(m.sha256 || "").trim().toLowerCase().replace(/^sha256:/, "");
             if (version !== process.env.VERSION || sha !== process.env.EXPECTED_SHA) {
-              throw new Error(`Mirror mismatch: got ${version}/${sha}`);
+              throw new Error(`Manifest mismatch: got ${version}/${sha}`);
             }
-            console.log(`PASS: anonymous GitCode mirror serves ${version} (${sha})`);
+            console.log(`PASS: anonymous GitCode Release update.json serves ${version}`);
           '
+          APK_URL="https://gitcode.com/${GITCODE_REPO}/releases/download/${TAG}/${APK_NAME}"
+          curl -fsSL --max-time 30 "$APK_URL" -o mirrored.apk
+          ACTUAL_SHA="$(sha256sum mirrored.apk | awk '{print tolower($1)}')"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::Mirrored APK SHA-256 mismatch: got ${ACTUAL_SHA}, expected ${EXPECTED_SHA}"
+            exit 1
+          fi
+          echo "PASS: anonymous GitCode Release APK verified (${ACTUAL_SHA})"

@@ -5,13 +5,12 @@
 ## 双源通道与安全校验
 
 1. **检查清单（`update.json`）顺序**：
-   - 优先国内直连：`https://raw.gitcode.com/silentfire123/waimai-query-assistant/raw/update-mirror/update.json`（连接 6 秒 / 读取 8 秒，快速失败切换）
+   - 优先国内直连：通过 GitCode 免登录最新 Release 接口 `https://api.gitcode.com/api/v5/repos/silentfire123/waimai-query-assistant/releases/latest` 获取稳定标签，再下载该 Release 附件 `https://gitcode.com/silentfire123/waimai-query-assistant/releases/download/<tag>/update.json`（跳转至 `file-cdn.gitcode.com` 国内 CDN，连接 6 秒 / 读取 8 秒快速切换）
    - 自动兜底官方：`https://github.com/silentfire123/waimai-query-assistant/releases/latest/download/update.json`
 2. **下载安装包（`waimai-assistant-<versionName>.apk`）顺序**：
    - 客户端**不信任**清单中自带的任意链接，仅按白名单模板依次尝试：
      1. GitCode Release：`https://gitcode.com/silentfire123/waimai-query-assistant/releases/download/<versionName>/<apkName>`（跳转至 `file-cdn.gitcode.com` 国内 CDN）
-     2. GitCode 镜像分支直链：`https://raw.gitcode.com/silentfire123/waimai-query-assistant/raw/update-mirror/<apkName>`
-     3. GitHub 官方 Release：`https://github.com/silentfire123/waimai-query-assistant/releases/latest/download/<apkName>`
+     2. GitHub 官方 Release：`https://github.com/silentfire123/waimai-query-assistant/releases/latest/download/<apkName>`
 3. **双层安全校验**：任一源下载完成后均强制核验 `SHA-256` 与已安装 APK 的**签名证书一致性**；镜像若校验不通过会自动放弃并回退下一源，绝不安装被篡改的安装包。
 
 ## Release 约定
@@ -27,7 +26,7 @@
 
 ## 自动同步到 GitCode 国内镜像
 
-仓库已内置 [sync-mirror.yml](../.github/workflows/sync-mirror.yml)：每次在 GitHub 发布正式 Release（或在 Actions 页面手动点击 Run workflow）时，自动校验 SHA-256 并同步到 GitCode 的单提交孤儿分支 `update-mirror`（同时尝试同步 GitCode Release 附件），最后免登录冒烟校验 `raw.gitcode.com` 返回 200。
+仓库已内置 [sync-mirror.yml](../.github/workflows/sync-mirror.yml)：每次在 GitHub 发布正式 Release（或在 Actions 页面手动点击 Run workflow）时，自动校验 SHA-256、创建/更新对应版本的 GitCode Release，通过官方 `upload_url` 接口上传 `update.json`、`waimai-assistant-<version>.apk` 与 `SHA256SUMS.txt`，并在末尾免登录冒烟校验 `releases/latest`、`update.json` 和 APK SHA-256 完全一致。
 
 一次性配置步骤：
 1. 注册 GitCode 账号并创建公开仓库 `silentfire123/waimai-query-assistant`（如用户名与 GitHub 不同，需同步修改 `UpdateManager.GITCODE_REPOSITORY` 并在 GitHub 仓库 Variables 中配置 `GITCODE_REPO`）。
