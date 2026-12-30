@@ -49,7 +49,7 @@ test('小蚕多点扩搜：仅对小蚕执行多点、按真实直线距离限�
   globalThis.fetch = async (_url, opts) => {
     const method = opts.headers.methodname;
     const body = JSON.parse(opts.body);
-    calls.push({ method, lat: body.lat, lon: body.lon });
+    calls.push({ method, lat: body.lat, lon: body.lon ?? body.lng });
     if (method === 'FusionService.GetFeedPromotions') {
       const idx = calls.filter(c => c.method === method).length;
       if (idx === 1) {
@@ -72,13 +72,27 @@ test('小蚕多点扩搜：仅对小蚕执行多点、按真实直线距离限�
         has_more: false,
       });
     }
+    const rIdx = calls.filter(c => c.method === method).length;
+    if (rIdx === 1) {
+      return Response.json({
+        poi_list: [
+          { name: '近处奶茶', wm_poi_id: 'mt-near', plan_activity_info_list: [{ ratio: 4000, max_commission: 1500, inventory: 4, rebate_condition: 99 }] },
+          { name: '超距远店', wm_poi_id: 'mt-far', plan_activity_info_list: [{ ratio: 3500, max_commission: 1200, inventory: 3, rebate_condition: 99 }] },
+          { name: '中心纯比例店', wm_poi_id: 'mt-center-only', plan_activity_info_list: [{ ratio: 2500, max_commission: 1000, inventory: 5, rebate_condition: 99 }] },
+        ],
+        page_pv_id: '',
+      });
+    }
     return Response.json({
-      list: [{ name: '近处奶茶', wm_poi_id: 'mt-near', lat: 34.2659, lng: 108.954, plan_activity_info_list: [{ ratio: 4000, max_commission: 1500, inventory: 4, plan_activity_type: 1 }] }],
-      pv_id: null,
+      poi_list: [
+        { name: `周边店${rIdx}`, wm_poi_id: `mt-ring-${rIdx}`, plan_activity_info_list: [{ ratio: 3000, max_commission: 1200, inventory: 2, rebate_condition: 99 }] },
+        { name: `周边未配对纯比例店${rIdx}`, wm_poi_id: `mt-ring-only-${rIdx}`, plan_activity_info_list: [{ ratio: 2000, max_commission: 800, inventory: 2, rebate_condition: 99 }] },
+      ],
+      page_pv_id: '',
     });
   };
 
-  // 1) 完整 3km（5 点）扩搜 + 限距过滤
+  // 1) 完整 3km（5 点）扩搜 + 限距过滤（含无距离比例返接口的配对回填与中心点保留）
   const data = await queryLive(10, { location: origin, searchRadiusMeters: 3000, log: () => {}, pause: async () => {} });
   assert.equal(data.pagination.full.plannedPoints, 5);
   assert.equal(data.pagination.full.completedPoints, 5);
@@ -87,6 +101,11 @@ test('小蚕多点扩搜：仅对小蚕执行多点、按真实直线距离限�
   assert.ok(report.fullStores.some(s => s.name === '周边店2'));
   assert.equal(report.fullStores.some(s => s.name === '超距远店'), false, '超过 3km 的门店应被限距剔除');
   assert.equal(report.fullStores.some(s => s.name === '未知距离店'), false, '限距模式下未知距离门店应被剔除');
+  assert.ok(report.ratioStores.some(s => s.name === '近处奶茶'), '中心近处配对比例返店应保留');
+  assert.ok(report.ratioStores.some(s => s.name === '周边店2'), '周边补搜点在 3km 内的配对比例返店应保留');
+  assert.ok(report.ratioStores.some(s => s.name === '中心纯比例店'), '中心点未配对比例返店应保留');
+  assert.equal(report.ratioStores.some(s => s.name === '超距远店'), false, '已配对且超距的远店比例返应一并剔除');
+  assert.equal(report.ratioStores.some(s => s.name === '周边未配对纯比例店2'), false, '周边补搜点无坐标未配对比例返店应剔除');
 
   // 2) 中途 AbortSignal 停止：保留停止前的数据，标记 user_stopped
   calls.length = 0;
@@ -112,11 +131,11 @@ test('collectAll 防封边界：多点扩搜绝不对晓晓和歪麦发多点请
   const xcCoords = new Set();
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
-    xcCoords.add(`${body.lat},${body.lon}`);
+    xcCoords.add(`${body.lat},${body.lon ?? body.lng}`);
     if (opts.headers.methodname === 'FusionService.GetFeedPromotions') {
       return Response.json({ feed_items: [], has_more: false });
     }
-    return Response.json({ list: [], pv_id: null });
+    return Response.json({ poi_list: [], page_pv_id: '' });
   };
 
   let extraFetchCount = 0;

@@ -6,22 +6,20 @@
 
 ## 当前版本
 
-**[1.3.1 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.1)（`versionCode=20`）**
+**[1.3.2 自用测试版](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.2)（`versionCode=21`）**
 
 本版本核心升级与修复：
 
-- **双端偏好统一持久化（修复手机与桌面小组件重启丢失）**：主题、星标收藏、常用搜索词与扩搜范围改由 `/api/prefs` 持久化至本机状态文件（手机 `state.json` / 电脑 `settings.json`），彻底修复 Android 禁用 WebView DOM Storage 导致「存常用」失效及桌面小组件随机端口导致重启丢配置的问题。
-- **性能与并发大幅提速**：三平台改为按域名并发采集，查询期改用轻量 `/api/status` 轮询（手机端零重复 Keystore 解密、不深拷贝大报告），并优化多点扩搜门店增量去重与大列表搜索防抖。
-- **小蚕 403 精准判封与软冷却**：任意 HTTP 403 均归入 WAF 拦截并展示 VPN 提示与 10 分钟非阻塞软冷却提醒（关闭 VPN 后可立即重试）；多点扩搜限距不再误杀缺距离的单点晓晓/歪麦门店；歪麦缺 `city` 时自动按 `adcode` 反查真实城市名。
-- **Android 原生体验强化**：支持「停止查询」真正断开在途网络请求、查询期屏幕常亮防息屏冻结、室内定位 8 秒兜底（API 31+ 接入 `FUSED_PROVIDER`）、横向筛选胶囊条、按渠道智能展示「去小蚕 / 去微信」、暗色原生弹窗适配、空闲双按返回桌面、APK 下载实时进度与旧包自动清理。
-- **筛选交互与 Windows 桌面小组件修复**：「只看免评价」补全晓晓「无需反馈」；切 Tab 保留搜索词、非重合页隐藏「只看 0 元/倒赚」；修复桌面便携版开机自启路径、「回到顶部」按钮与多显示器窗口位置保护。
+- **修复小蚕比例返 HTTP 401 失效（重点）**：上游对旧比例返接口 `FusionService.GetMeiTuanPromotions` 收紧登录校验导致匿名返回 401；本版本将小蚕比例返切换至免登录的美团赏金列表接口 `SilkwormRcsService.MeituanShangjinGetPoiList`（继续零配置匿名查询，无需抓包或登录态），同步更新安卓 `NetworkPolicy` 白名单。
+- **校准比例返评价条件与多点扩搜边界**：新接口评价条件优先读取 `rebate_condition`（`99` 为无需评价、`2` 为图文评价、`0` 标为需核对评价要求，避免把高比例有要求档位误判为免评价）；针对新接口不返回门店坐标/距离的特性，在 3/5/10 公里多点扩搜下按配对满返距离判定重合门店并保留中心点比例返结果。
+- **延续 1.3.1 既有能力**：双端 `/api/prefs` 统一持久化、轻量 `/api/status` 轮询、三渠道并发采集与中止取消、小蚕 403 软冷却与 VPN 检测、Android 屏幕常亮/智能跳转/暗色弹窗，以及 Windows 独立桌面小组件。
 
 ### Release 下载与升级
 
-在 [1.3.1 Release Assets](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.1) 中获取：
+在 [1.3.2 Release Assets](https://github.com/silentfire123/waimai-query-assistant/releases/tag/1.3.2) 中获取：
 
-- **Android 手机端**：`waimai-assistant-1.3.1.apk`（**已安装 1.0.7 ~ 1.3.0 的设备可在启动时或「设置 → 检查更新」直接升级**，需可访问 GitHub 的网络；1.0.6 及更早版本请手动覆盖安装，沿用原测试签名，不要先卸载或清除应用数据）。
-- **Windows 桌面小组件**：`waimai-assistant-desktop-1.3.1-portable.exe`（免安装单文件，双击即用）。
+- **Android 手机端**：`waimai-assistant-1.3.2.apk`（**已安装 1.0.7 ~ 1.3.1 的设备可在启动时或「设置 → 检查更新」直接升级**，需可访问 GitHub 的网络；1.0.6 及更早版本请手动覆盖安装，沿用原测试签名，不要先卸载或清除应用数据）。
+- **Windows 桌面小组件**：`waimai-assistant-desktop-1.3.2-portable.exe`（免安装单文件，双击即用）。
 - **校验与更新清单**：`SHA256SUMS.txt` 用于校验 APK 与 Windows 便携版哈希；`update.json` 供安卓 App 内置更新器读取，手动安装无需下载。
 
 > 构建与合成测试不等于真机安装验收。安装与构建说明见 [安卓说明](android/README.md)，发布规范见 [更新发布指南](docs/android-updater.md)。
@@ -30,7 +28,7 @@
 
 ### 方式一：Windows 桌面小组件（推荐）
 
-- **直接用成品**：从 Release 下载 `waimai-assistant-desktop-1.3.1-portable.exe` 双击运行（本机数据保存在 `%APPDATA%\waimai-desktop-widget\data`）。
+- **直接用成品**：从 Release 下载 `waimai-assistant-desktop-1.3.2-portable.exe` 双击运行（本机数据保存在 `%APPDATA%\waimai-desktop-widget\data`）。
 - **源码目录内启动**：双击 `启动桌面小组件.bat`（优先拉起 `desktop/dist/` 下已打包成品，未打包时自动运行 `desktop/` 下的 Electron）。
 - **小组件快捷操作**：
   - 顶栏可拖动窗口、切换 **普通 / 置顶 / 贴桌面**、滑块调透明度、一键缩成 **迷你悬浮球** 或隐藏到托盘；

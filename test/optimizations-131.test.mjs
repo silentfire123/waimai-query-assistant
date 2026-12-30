@@ -221,7 +221,7 @@ test('三渠道并发采集与 AbortSignal 中途取消（歪麦零请求中止�
     await new Promise(r => setTimeout(r, 30));
     inFlight--;
     if (String(url).includes('xiaocantech')) {
-      return Response.json(opts.headers.methodname === 'FusionService.GetFeedPromotions' ? { feed_items: [], has_more: false } : { list: [], pv_id: null });
+      return Response.json(opts.headers.methodname === 'FusionService.GetFeedPromotions' ? { feed_items: [], has_more: false } : { poi_list: [], page_pv_id: '' });
     }
     if (String(url).includes('xiaoxiaoyouxuan')) return Response.json({ code: 200, data: {} });
     if (String(url).includes('newServiceConfig')) return Response.json({ code: 0 });
@@ -424,7 +424,7 @@ test('前端交互：禁 localStorage 存常用仍可用、免评包含晓晓无
 
 test('原生与桌面小组件静态契约：缓存、取消请求、屏幕常亮、去微信、暗色上下文、便携自启与多屏适配', async () => {
   const read = rel => fs.readFile(new URL('../' + rel, import.meta.url), 'utf8');
-  const [phoneStore, upstream, mainJava, updateMgr, manifest, styles, desktopMain, desktopPreload] = await Promise.all([
+  const [phoneStore, upstream, mainJava, updateMgr, manifest, styles, desktopMain, desktopPreload, netPolicy] = await Promise.all([
     read('android/app/src/main/java/local/waimai/assistant/PhoneStore.java'),
     read('android/app/src/main/java/local/waimai/assistant/Upstream.java'),
     read('android/app/src/main/java/local/waimai/assistant/MainActivity.java'),
@@ -433,6 +433,7 @@ test('原生与桌面小组件静态契约：缓存、取消请求、屏幕常�
     read('android/app/src/main/res/values/styles.xml'),
     read('desktop/main.mjs'),
     read('desktop/preload.cjs'),
+    read('android/app/src/main/java/local/waimai/assistant/NetworkPolicy.java'),
   ]);
   assert.match(phoneStore, /cachedPublicConfig/);
   assert.match(upstream, /static void cancel\(String requestId\)/);
@@ -457,4 +458,6 @@ test('原生与桌面小组件静态契约：缓存、取消请求、屏幕常�
   assert.match(desktopMain, /getDisplayNearestPoint/);
   assert.match(desktopPreload, /dw-scroll-root-ready/);
   assert.match(desktopPreload, /getElementById\('back-to-top'\)/);
+  assert.match(netPolicy, /SilkwormRcsService\.MeituanShangjinGetPoiList/);
+  assert.doesNotMatch(netPolicy, /FusionService\.GetMeiTuanPromotions/);
 });

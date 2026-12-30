@@ -1,5 +1,9 @@
 # 第三方参考
 
+## 2026-12-30 小蚕比例返 HTTP 401 排查与免登录赏金接口迁移
+
+实测确认小蚕旧比例返接口 `SilkwormFusion / FusionService.GetMeiTuanPromotions` 对匿名请求返回 HTTP 401（空响应体），同期匿名 `FusionService.GetFeedPromotions`（`rebate_type: 2`）仅返回无列表的 `status.code=0`。核对 `mistfern-labs/xiaocan-sentinel-dual`（`XcApi.java`、`Rates.java`）、`zhexuan666777888/xiaochan`、`54tangyuan-creator/-xiaocan` 及 `jichie/xiaocan-monitor` 后，实测证实采用原有微信小程序匿名请求头调用 `SilkwormRcs / SilkwormRcsService.MeituanShangjinGetPoiList`（`lat`/`lng`/`silk_id:0`/`page_pv_id`/`sort_type:0`/`search_word:""`/`app_id:10`）可直接 HTTP 200 返回 `poi_list` 并支持按 `page_pv_id` 连续翻页。同时确认该接口按 `rebate_condition` 区分评价条件（`99`=无需评价、`2`=图文评价、`0`=高比例需核对要求），且不返回门店坐标或距离；未引入登录态提取脚本或账号凭证存储，保持零配置匿名只读边界。
+
 ## 2026-12-29 同行更新核对（HTTP 403 精确判封与软冷却思路）
 
 核对 `lyrric/xiaochan` `dev` 分支（`daad5acf26ff6c2d2d5b94a0bb658322a7e9654d`，2026-12-28 新增 `DirectQueryMonitor` / `DirectQueryNotice` 与 `XiaochanHttp.ForbiddenException`）、`lyrric/xiaocan-front` `dev`（仍为 `4d0e0f3`）与 `zhexuan666777888/xiaochan` `main`（仍为 `d13d701`）。本轮未见新的接口路径、请求头、签名或渠道变更；借鉴其「仅凭 HTTP 403 状态码直接判封，不强依赖中文报错正文」与「403 后 10 分钟冷却提示 + 请求数统计」的工程细节，落地到本项目的 `UPSTREAM_WAF` 判定与非阻塞 10 分钟 `xiaochanWaf` 软冷却提示（允许关闭 VPN 后立即手动重试）。未采用服务端后台轮询、SPT 推送或代理池重试。

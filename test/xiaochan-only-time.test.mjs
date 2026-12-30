@@ -26,10 +26,10 @@ test('未配置晓晓/歪麦令牌时采集只请求小蚕，不向晓晓或歪�
   const seen=[];
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(url,'https://gw.xiaocantech.com/rpc');seen.push(options.headers.methodname);
-    return Response.json(options.headers.methodname==='FusionService.GetFeedPromotions'?{feed_items:[]}:{list:[]});
+    return Response.json(options.headers.methodname==='FusionService.GetFeedPromotions'?{feed_items:[]}:{poi_list:[]});
   });
   const r=await collectAll(10,{location,log:()=>{},pause:async()=>{},hasXiaoxiaoToken:false,hasWaimaiToken:false});
-  assert.deepEqual(seen,['FusionService.GetFeedPromotions','FusionService.GetMeiTuanPromotions']);
+  assert.deepEqual(seen,['FusionService.GetFeedPromotions','SilkwormRcsService.MeituanShangjinGetPoiList']);
   assert.deepEqual(Object.keys(r.pagination),['full','ratio']);
   assert.equal(r.channelStatus.xiaoxiao.stopReason,'token_missing');
   assert.equal(r.channelStatus.waimai.stopReason,'token_missing');

@@ -4,8 +4,10 @@ import { md5, randomUUID, getConfig, readLegacyLocation, readResourceJson, fetch
 import { matchCrossPlatformCandidate, isFlashPurchase } from './matcher.mjs';
 
 const VERSION = '3.21.7.82';
+const FEED_SERVICE = 'SilkwormFusion';
 const FEED_METHOD = 'FusionService.GetFeedPromotions';
-const RATIO_METHOD = 'FusionService.GetMeiTuanPromotions';
+const RATIO_SERVICE = 'SilkwormRcs';
+const RATIO_METHOD = 'SilkwormRcsService.MeituanShangjinGetPoiList';
 const PAGE_SIZE = 30;
 export const XIAOCHAN_SUB_CATEGORY_LABELS = Object.freeze({ 4: '小吃', 10: '饮品', 3: '面包甜点' });
 export const XIAOCHAN_SUB_CATEGORY_IDS = Object.freeze([4, 10, 3]);
@@ -237,6 +239,19 @@ function fullRows(items, { origin = null } = {}) {
     });
 }
 
+function ratioCondition(a) {
+  if (a.rebate_condition != null && a.rebate_condition !== '') {
+    const rc = Number(a.rebate_condition);
+    if (rc === 99) return '无需评价';
+    if (rc === 2) return '图文评价';
+    if (rc === 1) return '文字评价';
+    if (rc === 6) return '图片评价';
+    if (rc === 0) return '需核对评价要求';
+    return `条件码 ${a.rebate_condition}`;
+  }
+  return ({ 1: '无需评价', 2: '图文评价' })[a.plan_activity_type] ?? `条件码 ${a.plan_activity_type ?? '未知'}`;
+}
+
 function ratioRows(items, { origin = null } = {}) {
   return items.filter(p => p.name && !isFlashPurchase({ name: p.name })).flatMap(p => {
     const point = extractPoint(p);
@@ -256,7 +271,7 @@ function ratioRows(items, { origin = null } = {}) {
         maxCashback: number(a.max_commission) == null ? null : Number(a.max_commission) / 100,
         inventory: inventory(a.inventory), inventoryState: inventoryState(a.inventory),
         activityTime: activityTime(a),
-        condition: ({ 1: '无需评价', 2: '图文评价' })[a.plan_activity_type] ?? `条件码 ${a.plan_activity_type ?? '未知'}`,
+        condition: ratioCondition(a),
       }));
   });
 }
@@ -324,11 +339,37 @@ export function compare(fullItems, ratioItems, channelActivities = {}, options =
   const fullRowsAll = [...fullRows(fullItems, { origin }), ...cleanExtra(channelActivities.full)];
   const ratioRowsAll = [...ratioRows(ratioItems, { origin }), ...cleanExtra(channelActivities.ratio)];
   const keyOf = storeKeys([...fullRowsAll, ...ratioRowsAll]);
-  const withinRadius = store => radiusMeters <= 0
+  const allFullStores = groupStores(fullRowsAll, keyOf);
+  const allRatioStores = groupStores(ratioRowsAll, keyOf);
+  const withinFullRadius = store => radiusMeters <= 0
     || (Number.isFinite(store.distanceMeters) && store.distanceMeters <= radiusMeters)
     || (store.distanceMeters == null && store.activities.length > 0 && store.activities.every(a => a.source !== 'xiaochan'));
-  const fullStores = groupStores(fullRowsAll, keyOf).filter(withinRadius);
-  const ratioStores = groupStores(ratioRowsAll, keyOf).filter(withinRadius);
+  const centerRatioKeys = radiusMeters > 0
+    ? new Set(ratioRows((ratioItems ?? []).filter(p => !(p?._queryOffsetMeters > 0)), { origin }).map(keyOf))
+    : null;
+  const withinRatioRadius = store => {
+    if (radiusMeters <= 0) return true;
+    if (Number.isFinite(store.distanceMeters)) return store.distanceMeters <= radiusMeters;
+    if (store.activities.length > 0 && store.activities.every(a => a.source !== 'xiaochan')) return true;
+    // MeituanShangjinGetPoiList 不返回门店坐标或距离：
+    // 若能与满返侧配对（同 ID 或完整同名且无 ID 冲突），按配对满返门店的实测距离判定是否在范围内；
+    // 未配对的比例返门店仅保留中心点拉取结果，避免无坐标的周边补搜点引入超距误报。
+    const ratioKey = keyOf(store.activities[0]);
+    const pairedFullDistances = [];
+    for (const full of allFullStores) {
+      if (!Number.isFinite(full.distanceMeters)) continue;
+      if (full.meituanPoiId && store.meituanPoiId && full.meituanPoiId !== store.meituanPoiId) continue;
+      const fullKey = keyOf(full.activities[0]);
+      const exact = fullKey === ratioKey && !fullKey.startsWith('name:');
+      if (exact || matchCrossPlatformCandidate(full.name, store.name).matched) {
+        pairedFullDistances.push(full.distanceMeters);
+      }
+    }
+    if (pairedFullDistances.length > 0) return pairedFullDistances.some(d => d <= radiusMeters);
+    return centerRatioKeys.has(ratioKey);
+  };
+  const fullStores = allFullStores.filter(withinFullRadius);
+  const ratioStores = allRatioStores.filter(withinRatioRadius);
   const matches = [], candidates = [];
   for (const full of fullStores) for (const ratio of ratioStores) {
     const conflicting = full.meituanPoiId && ratio.meituanPoiId && full.meituanPoiId !== ratio.meituanPoiId;
@@ -464,7 +505,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
     ordering: 'upstream_unverified', platformFilter: kind === 'full' ? 'store_platforms:[1] + local store_platform:1' : 'meituan_endpoint', categoryFilter: kind === 'full' ? fullCategoryFilter : 'meituan_ratio_endpoint',
     ...(kind === 'full' ? { xiaochanFilters: filters } : {}),
   }]));
-  coverage.push('小蚕满返使用 feed、rebate_type:1、store_platforms:[1] 并本地校验美团；比例返使用已实测返回列表的美团专用接口。sort:1 的距离语义及平台筛选效果未核实，未做本地重排冒充距离优先。');
+  coverage.push('小蚕满返使用 feed、rebate_type:1、store_platforms:[1] 并本地校验美团；比例返使用美团赏金列表接口（MeituanShangjinGetPoiList，接口不返回门店距离与地址，重合门店距离以满返侧为准）。sort:1 的距离语义及平台筛选效果未核实，未做本地重排冒充距离优先。');
   if (radiusMeters > 0) {
     coverage.push(`本次已开启小蚕周边 ${radiusMeters / 1000} 公里多点扩搜（中心点 + ${points.length - 1} 个周边补搜点，补搜点满返最多 4 页、比例返最多 2 页）；仅保留距离明确在 ${radiusMeters / 1000} 公里以内的门店，晓晓与歪麦仍仅按原地址单点处理。`);
   }
@@ -494,7 +535,8 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
         if (signal?.aborted) { userStopped = true; stopped = true; break; }
         try {
           log(`${kind === 'full' ? '小蚕美团实付满返' : '小蚕美团比例返'}${pointTag}：查询第 ${page + 1} 页…`);
-          const listKey = kind === 'full' ? 'feed_items' : 'list';
+          const listKey = kind === 'full' ? 'feed_items' : 'poi_list';
+          const service = kind === 'full' ? FEED_SERVICE : RATIO_SERVICE;
           const method = kind === 'full' ? FEED_METHOD : RATIO_METHOD;
           const body = kind === 'full' ? {
             lat: pt.lat, lon: pt.lng, number: PAGE_SIZE, silk_id: Number(auth.silk),
@@ -503,8 +545,8 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
             ...(filters.onlyGrabbableNow ? { quick_filters: [1] } : {}),
             ...(filters.subCategories.length ? { store_sub_categories: filters.subCategories } : {}),
           } : {
-            lat: pt.lat, lon: pt.lng, silk_id: Number(auth.silk),
-            pv_id: pagePvId, scene: 1, app_id: 20,
+            lat: pt.lat, lng: pt.lng, silk_id: Number(auth.silk),
+            page_pv_id: pagePvId ?? '', sort_type: 0, search_word: '', app_id: 10,
           };
           const pageStarted = Date.now();
           let retryCount = 0;
@@ -513,7 +555,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
             if (signal?.aborted) { userStopped = true; break; }
             stats.requests++;
             try {
-              json = await call('SilkwormFusion', method, body, kind === 'full' ? Number(addr.adcode) : null, auth, listKey, sessionId, signal);
+              json = await call(service, method, body, Number(addr.adcode), auth, listKey, sessionId, signal);
               break;
             } catch (e) {
               if (signal?.aborted || e?.name === 'AbortError') { userStopped = true; break; }
@@ -557,7 +599,7 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
               stats.stores = countUniqueStores(accumulatedRows);
             }
           }
-          const next = id(kind === 'full' ? json.page_pv_id : json.pv_id);
+          const next = id(json.page_pv_id);
           const pageStats = {
             request: stats.requests, durationMs: Date.now() - pageStarted, rawItems: items.length, classifiedItems: converted.length,
             eligibleActivities: rows.length, filteredActivities: activityCount - rows.length, schemaRejectedItems, excludedProductItems: 0,
@@ -636,14 +678,14 @@ export async function queryLive(pages = 20, { location, log = console.log, pause
 
 export function validateInput(input) {
   if (!input || typeof input !== 'object') throw new Error('输入必须是包含 full 与 ratio 的对象');
-  const get = (kind, legacyKey) => {
+  const get = (kind, legacyKeys) => {
     const response = input[kind];
     if (response?.status?.code != null && Number(response.status.code) !== 0) throw new Error(`${kind} 输入是业务失败响应，不能进行有效比对`);
     if (Array.isArray(response?.feed_items)) return feedItems(response.feed_items, kind);
-    if (Array.isArray(response?.[legacyKey])) return response[legacyKey];
-    throw new Error(`输入 ${kind} 必须有新版 feed_items 或旧版 ${legacyKey} 数组，不能把错误响应当成空名单`);
+    for (const key of legacyKeys) if (Array.isArray(response?.[key])) return response[key];
+    throw new Error(`输入 ${kind} 必须有新版 feed_items 或 ${legacyKeys.join(' / ')} 数组，不能把错误响应当成空名单`);
   };
-  return { full: get('full', 'promotion_list'), ratio: get('ratio', 'list') };
+  return { full: get('full', ['promotion_list']), ratio: get('ratio', ['poi_list', 'list']) };
 }
 
 export function htmlReport(report) {

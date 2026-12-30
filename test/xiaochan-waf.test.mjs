@@ -7,7 +7,7 @@ const retiredReferer='https://servicewechat.com/wx52ae84595214/965/page-frame.ht
 const fullItem={source:2,store_platform:1,store:{id:'xc-a',name:'合成满返店'},user_rebate:1000,left_number:0};
 const ratioItem=key=>({name:'合成比例店'+key,wm_poi_id:'mt-'+key,plan_activity_info_list:[{ratio:1200,max_commission:800,inventory:null}]});
 
-test('匿名查询更新Referer后取得满返及专用比例返分页，status-only feed不能冒充比例列表',async t=>{
+test('匿名查询更新Referer后取得满返及美团赏金比例返分页，status-only feed不能冒充比例列表',async t=>{
  const requests=[];
  t.mock.method(globalThis,'fetch',async(_url,options)=>{
   requests.push(options);const body=JSON.parse(options.body);
@@ -15,8 +15,11 @@ test('匿名查询更新Referer后取得满返及专用比例返分页，status-
   if(options.headers.methodname==='FusionService.GetFeedPromotions') {
    return Response.json(body.rebate_type===1?{status:{code:0},feed_items:[fullItem]}:{status:{code:0}});
   }
-  if(options.headers.methodname==='FusionService.GetMeiTuanPromotions') {
-   return Response.json({status:{code:0},list:[ratioItem(body.pv_id?'b':'a')],pv_id:body.pv_id?null:'next'});
+  if(options.headers.methodname==='SilkwormRcsService.MeituanShangjinGetPoiList') {
+   assert.equal(options.headers.servername,'SilkwormRcs');
+   assert.equal(options.headers['x-City'],'110101');
+   assert.equal(body.lng,110);assert.equal(body.app_id,10);assert.equal(body.sort_type,0);assert.equal(body.search_word,'');
+   return Response.json({status:{code:0},poi_list:[ratioItem(body.page_pv_id?'b':'a')],page_pv_id:body.page_pv_id?'':'next'});
   }
   throw Error('unexpected request method');
  });
@@ -27,8 +30,8 @@ test('匿名查询更新Referer后取得满返及专用比例返分页，status-
  assert.equal(report.counts.ratioStores,2);
  assert.equal(report.fullStores[0].activities[0].inventoryState,'sold_out');
  assert.equal(report.ratioStores[0].activities[0].inventoryState,'unknown');
- assert.deepEqual(requests.map(r=>r.headers.methodname),['FusionService.GetFeedPromotions','FusionService.GetMeiTuanPromotions','FusionService.GetMeiTuanPromotions']);
- assert.deepEqual(requests.slice(1).map(r=>JSON.parse(r.body).pv_id),[null,'next']);
+ assert.deepEqual(requests.map(r=>r.headers.methodname),['FusionService.GetFeedPromotions','SilkwormRcsService.MeituanShangjinGetPoiList','SilkwormRcsService.MeituanShangjinGetPoiList']);
+ assert.deepEqual(requests.slice(1).map(r=>JSON.parse(r.body).page_pv_id),['','next']);
  assert.equal(new Set(requests.map(r=>r.headers['X-Session-Id'])).size,1);
  assert.equal(new Set(requests.map(r=>r.headers.Referer)).size,3);
  for(const request of requests){
@@ -47,8 +50,32 @@ test('Referer适配不绕过WAF停止机制，首次拦截仍只请求一次',as
  }
 });
 
-test('旧比例返list与新版feed导入都保持兼容',()=>{
+test('新版poi_list、旧比例返list与feed导入都保持兼容',()=>{
  const item=ratioItem('import');
+ assert.equal(validateInput({full:{promotion_list:[]},ratio:{poi_list:[item]}}).ratio.length,1);
  assert.equal(validateInput({full:{promotion_list:[]},ratio:{list:[item]}}).ratio.length,1);
  assert.equal(validateInput({full:{feed_items:[]},ratio:{feed_items:[{...item,source:5}]}}).ratio.length,1);
+});
+
+test('比例返评价条件优先按 rebate_condition 判定，高比例码 0 不误标为免评价',()=>{
+ const report=buildReport({
+  source:'live',
+  full:[],
+  ratio:[{
+   name:'赏金条件测试店',
+   wm_poi_id:'mt-cond',
+   plan_activity_info_list:[
+    {poi_event_id:'e1',ratio:4900,max_commission:2100,inventory:1,plan_activity_type:'1',rebate_condition:0},
+    {poi_event_id:'e2',ratio:2400,max_commission:1800,inventory:6,plan_activity_type:'2',rebate_condition:99},
+    {poi_event_id:'e3',ratio:3000,max_commission:1500,inventory:2,plan_activity_type:'1',rebate_condition:2},
+    {poi_event_id:'e4',ratio:1500,max_commission:800,inventory:3,plan_activity_type:1},
+   ],
+  }],
+  errors:[],
+  coverage:[],
+ });
+ assert.deepEqual(
+  report.ratioStores[0].activities.map(a=>a.condition),
+  ['需核对评价要求','无需评价','图文评价','无需评价'],
+ );
 });

@@ -43,8 +43,8 @@ test('小蚕核心采集：仅满返请求透传 quick_filters 与 store_sub_cat
       });
     }
     return Response.json({
-      list: [{ name: '测试饮品店', wm_poi_id: 'r1', plan_activity_info_list: [{ ratio: 600, max_commission: 1000, inventory: 2 }] }],
-      pv_id: null,
+      poi_list: [{ name: '测试饮品店', wm_poi_id: 'r1', plan_activity_info_list: [{ ratio: 600, max_commission: 1000, inventory: 2 }] }],
+      page_pv_id: '',
     });
   };
 
@@ -63,7 +63,7 @@ test('小蚕核心采集：仅满返请求透传 quick_filters 与 store_sub_cat
     xiaochanFilters: { onlyGrabbableNow: true, subCategories: [10, 3] },
   });
   const fullBody = calls.find(c => c.method === 'FusionService.GetFeedPromotions').body;
-  const ratioBody = calls.find(c => c.method === 'FusionService.GetMeiTuanPromotions').body;
+  const ratioBody = calls.find(c => c.method === 'SilkwormRcsService.MeituanShangjinGetPoiList').body;
   assert.deepEqual(fullBody.quick_filters, [1]);
   assert.deepEqual(fullBody.store_sub_categories, [10, 3]);
   assert.equal('quick_filters' in ratioBody, false);

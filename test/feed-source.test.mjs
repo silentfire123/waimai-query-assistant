@@ -20,7 +20,7 @@ test('满返来源：source=2 的美团有效活动进入名单及同名候选�
       feed('售罄', { source:2, left_number:0 }),
       feed('无返现', { source:2, user_rebate:0 }),
     ] });
-    return Response.json({ status:{code:0}, list:[{ name:target.store.name, wm_poi_id:'mt-乙',
+    return Response.json({ status:{code:0}, poi_list:[{ name:target.store.name, wm_poi_id:'mt-乙',
       plan_activity_info_list:[{ ratio:3500, max_commission:1400, inventory:2, plan_activity_type:2 }] }] });
   });
   const data = await queryLive(1, { location, log:()=>{} });
