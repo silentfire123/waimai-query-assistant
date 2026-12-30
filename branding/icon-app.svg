@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <!-- Deep midnight navy-slate squircle background -->
+    <linearGradient id="bg-grad" x1="120" y1="70" x2="900" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17253d"/>
+      <stop offset="48%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#070b14"/>
+    </linearGradient>
+
+    <!-- Soft top-left aurora glow inside squircle -->
+    <radialGradient id="top-glow" cx="280" cy="210" r="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#0884dd" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0884dd" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Subtle warm bottom-right glow echoing cashback amber -->
+    <radialGradient id="warm-glow" cx="760" cy="790" r="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Luminous tech-blue border ring -->
+    <linearGradient id="rim-grad" x1="160" y1="80" x2="864" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#219bf4" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.18"/>
+    </linearGradient>
+
+    <!-- Bag glass fill -->
+    <linearGradient id="bag-fill" x1="512" y1="340" x2="512" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.26"/>
+      <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0.22"/>
+    </linearGradient>
+
+    <!-- Bag crisp luminous stroke -->
+    <linearGradient id="bag-stroke" x1="250" y1="340" x2="774" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0884dd"/>
+    </linearGradient>
+
+    <!-- Crisp white handle gradient -->
+    <linearGradient id="handle-grad" x1="512" y1="210" x2="512" y2="395" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+
+    <!-- Warm amber-gold cashback coin -->
+    <linearGradient id="coin-grad" x1="440" y1="485" x2="590" y2="655" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="38%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+
+    <!-- Soft drop shadows -->
+    <filter id="bag-shadow" x="140" y="120" width="744" height="760" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#020617" flood-opacity="0.55"/>
+    </filter>
+    <filter id="coin-glow" x="350" y="420" width="324" height="324" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#f97316" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="squircle-clip">
+      <rect x="48" y="48" width="928" height="928" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <!-- Main squircle body -->
+  <g clip-path="url(#squircle-clip)">
+    <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#bg-grad)"/>
+    <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#top-glow)"/>
+    <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#warm-glow)"/>
+
+    <!-- Subtle top glass reflection sheen -->
+    <path d="M48 48 H976 V340 C780 410 320 430 48 310 Z" fill="#ffffff" fill-opacity="0.035"/>
+  </g>
+
+  <!-- Outer subtle luminous rim -->
+  <rect x="57" y="57" width="910" height="910" rx="215" stroke="url(#rim-grad)" stroke-width="18"/>
+  <!-- Inner hairline highlight -->
+  <rect x="74" y="74" width="876" height="876" rx="198" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+
+  <!-- Takeaway bag + handle -->
+  <g filter="url(#bag-shadow)">
+    <!-- Handle -->
+    <path d="M384 366 V318 C384 247 441 190 512 190 C583 190 640 247 640 318 V366"
+          stroke="url(#handle-grad)" stroke-width="46" stroke-linecap="round"/>
+
+    <!-- Bag body (rounded trapezoid) -->
+    <path d="M276 364 H748 C768 364 783 381 780 401 L734 748 C730 778 704 800 674 800 H350 C320 800 294 778 290 748 L244 401 C241 381 256 364 276 364 Z"
+          fill="url(#bag-fill)" stroke="url(#bag-stroke)" stroke-width="38" stroke-linejoin="round"/>
+
+    <!-- Subtle inner top edge highlight inside bag -->
+    <path d="M288 394 H736" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Central warm amber cashback emblem (clean minimal overlapping highlight + check/coin dot) -->
+  <g filter="url(#coin-glow)">
+    <circle cx="512" cy="584" r="96" fill="url(#coin-grad)"/>
+    <!-- Crisp inner glossy ring -->
+    <circle cx="512" cy="584" r="82" stroke="#fef3c7" stroke-opacity="0.45" stroke-width="6"/>
+    <!-- Subtle specular highlight -->
+    <ellipse cx="484" cy="542" rx="34" ry="18" transform="rotate(-24 484 542)" fill="#ffffff" fill-opacity="0.34"/>
+    <!-- Minimalist crisp white sparkle/check accent inside coin -->
+    <path d="M474 585 L501 612 L554 556" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
